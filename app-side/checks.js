@@ -47,7 +47,7 @@ function limit(promise, ms) {
 }
 
 export async function runChecks(host) {
-  const lines = [];
+  const lines = ["phone v4"]; // shows which phone-side code is really running
   const check = async (name, fn) => {
     try {
       lines.push(name + " OK " + ((await limit(fn(), 45000)) || ""));
