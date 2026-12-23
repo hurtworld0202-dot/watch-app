@@ -1,12 +1,12 @@
 {
   "configVersion": "v3",
   "app": {
-    "appId": 1094382,
-    "appName": "Watch Chats 3",
+    "appId": 1094383,
+    "appName": "Watch Chats 4",
     "appType": "app",
     "version": {
-      "code": 12,
-      "name": "1.2.0"
+      "code": 13,
+      "name": "1.3.0"
     },
     "icon": "icon.png",
     "vender": "adiel",
@@ -59,7 +59,7 @@
   },
   "i18n": {
     "en-US": {
-      "appName": "Watch Chats 3"
+      "appName": "Watch Chats 4"
     }
   },
   "defaultLanguage": "en-US"

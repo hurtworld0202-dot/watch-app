@@ -2,6 +2,7 @@
 // Beeper Cloud chats are ordinary encrypted Matrix rooms; the keys come from the
 // account's own key backup, opened with the recovery key.
 import * as C from "./lib/crypto";
+import { openFloe } from "./lib/floe";
 
 const HOME = "https://matrix.beeper.com";
 const CHAT_LIMIT = 15;
@@ -344,6 +345,9 @@ export function createClient(store) {
   }
 
   /* ---------- Photos ---------- */
+  const isImage = (b) =>
+    (b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57);
+
   async function photo(room, id) {
     if (!photos[id]) {
       const ev = await api("GET", "/_matrix/client/v3/rooms/" + legal(room) + "/event/" + legal(id));
@@ -370,7 +374,14 @@ export function createClient(store) {
     if (p.file) {
       const want = p.file.hashes && p.file.hashes.sha256;
       if (want && C.toBase64(C.sha256(bytes)) !== want.replace(/=+$/, "")) throw new Error("damaged photo");
-      bytes = C.aesCtr(C.fromBase64(p.file.key.k), C.fromBase64(p.file.iv), bytes);
+      if (p.file.floe_key) {
+        bytes = openFloe(C.fromBase64(p.file.floe_key), C.fromBase64(p.file.floe_header || ""), bytes);
+      } else if (p.file.key && p.file.key.k && p.file.iv) {
+        bytes = C.aesCtr(C.fromBase64(p.file.key.k), C.fromBase64(p.file.iv), bytes);
+      } else if (!isImage(bytes)) {
+        // Name the fields, never their values: enough to tell which format this is
+        throw new Error("סוג הצפנה לא מוכר: " + Object.keys(p.file).join(",") + " v=" + p.file.v);
+      }
     }
     return { bytes, mime: p.mime };
   }

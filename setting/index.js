@@ -14,10 +14,12 @@ AppSettingsPage({
     const field = (key, label, placeholder, secret) => {
       const value = s.getItem(key) || "";
       return View({ style: row }, [
+        // Shows what was typed without showing the secret itself
+        ...(secret && value ? [Text({ style: { ...note, color: "#1f6f43" } }, "נשמר ✓ " + value.length + " תווים")] : []),
         TextInput({
           label,
           // Secrets are never shown again, so a new paste always replaces the old one
-          placeholder: secret && value ? "נשמר ✓ (הדבק שוב כדי להחליף)" : placeholder,
+          placeholder,
           value: secret ? "" : value,
           onChange: (v) => {
             if (v || !secret) s.setItem(key, v);
@@ -26,7 +28,7 @@ AppSettingsPage({
       ]);
     };
 
-    const items = [Text({ paragraph: true, style: { display: "block", fontSize: "20px", fontWeight: "bold" } }, "Watch Chats 3")];
+    const items = [Text({ paragraph: true, style: { display: "block", fontSize: "20px", fontWeight: "bold" } }, "Watch Chats 4")];
     if (status) items.push(Text({ paragraph: true, style: { ...note, color: "#1f6f43", fontSize: "16px" } }, status));
 
     if (session && session.key) {

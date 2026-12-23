@@ -62,6 +62,9 @@ function attach(bytes, mime) {
   return { file: { url: "mxc://local.beeper.com/" + id, key: { k: key.toString("base64url") }, iv: b64(iv), hashes: { sha256: b64(nc.createHash("sha256").update(media[id]).digest()) } }, info: { mimetype: mime } };
 }
 const jpeg = fs.readFileSync(process.env.JPEG);
+// A photo encrypted by mautrix-go's own FLOE code
+const floe = JSON.parse(fs.readFileSync(process.env.FLOE));
+media.floe = Buffer.from(floe.data, "base64");
 const A = megolm("!a:b", "s/1+x", 0), A2 = megolm("!a:b", "s2", 250), B = megolm("!b:b", "s3", 0), L = megolm("!b:b", "s4", 0, false);
 const chatA = [
   ev(G1, A({ msgtype: "m.text", body: "מה קורה אחי?" }), 9e6),
@@ -70,6 +73,7 @@ const chatA = [
   ev(G1, {}, 6.5e6),
   ev(G1, A2({ msgtype: "m.text", body: "> <@x> ישן\n\nתשובה" }, "m.room.message", 20), 6e6), // crosses index 256
   ev(G1, A2({ msgtype: "m.image", body: "a.jpg", ...attach(jpeg, "image/jpeg") }, "m.room.message", 300), 60000),
+  ev(G1, A2({ msgtype: "m.image", body: "b.jpg", file: { url: "mxc://local.beeper.com/floe", v: "x", floe_key: floe.key, floe_header: floe.header, hashes: { sha256: floe.sha } }, info: { mimetype: "image/jpeg" } }), 50000),
 ];
 chatA[4].content["m.relates_to"] = { "m.in_reply_to": { event_id: "$1" } };
 const chatB = [
@@ -128,11 +132,13 @@ assert.deepEqual(list.map((r) => r.name), ["עבודה", "יוסי"]);
 assert.equal(list[1].text, "[תמונה]");
 assert.equal((await c.chats()).length, 2);
 const a = await c.messages("!a:b"); console.log(a);
-assert.deepEqual(a.map((m) => m.text), ["[תמונה]", "תשובה", "הכול טוב 👍", "מה קורה אחי?"]);
+assert.deepEqual(a.map((m) => m.text), ["[תמונה]", "[תמונה]", "תשובה", "הכול טוב 👍", "מה קורה אחי?"]);
 const b = await c.messages("!b:b"); console.log(b);
 assert.ok(b[0].locked && b[1].who === "דנה");
 c = createClient(disk); // Zepp restarted: photo must still open
-const p = await c.photo("!a:b", a[0].id);
+const newer = await c.photo("!a:b", a[0].id);
+assert.deepEqual(Buffer.from(newer.bytes), jpeg);
+const p = await c.photo("!a:b", a[1].id);
 assert.deepEqual(Buffer.from(p.bytes), jpeg);
 let t = Date.now(); const s = await smallPng(p.bytes, p.mime);
 console.log("photo", s.width, s.height, s.bytes.length, Date.now() - t, "ms");
