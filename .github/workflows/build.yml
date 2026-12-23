@@ -1,0 +1,452 @@
+# Builds the photo test app for the Amazfit T-Rex 3 and publishes an install QR code.
+name: Build watch app
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      CI: "true"
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Write the app files
+        run: |
+          mkdir -p page app-side assets/gt.r
+          cat > package.json <<'END_OF_FILE'
+          {
+            "name": "watch-photo-test",
+            "version": "0.2.0",
+            "private": true,
+            "main": "app.js",
+            "scripts": { "build": "zeus build" },
+            "dependencies": { "@zeppos/zml": "0.0.9" },
+            "devDependencies": {
+              "@zeppos/device-types": "^3.0.0",
+              "@zeppos/zeus-cli": "^1.10.2"
+            }
+          }
+          END_OF_FILE
+          cat > app.json <<'END_OF_FILE'
+          {
+            "configVersion": "v3",
+            "app": {
+              "appId": 1094371,
+              "appName": "Photo Test",
+              "appType": "app",
+              "version": { "code": 2, "name": "0.2.0" },
+              "icon": "icon.png",
+              "vender": "adiel",
+              "description": "Downloads one photo and shows it on the watch"
+            },
+            "permissions": ["data:os.device.info", "device:os.ble"],
+            "runtime": {
+              "apiVersion": { "compatible": "3.0", "target": "3.0", "minVersion": "3.0" }
+            },
+            "targets": {
+              "gt": {
+                "module": {
+                  "page": { "pages": ["page/index"] },
+                  "app-side": { "path": "app-side/index" }
+                },
+                "platforms": [
+                  { "name": "T-Rex 3", "deviceSource": 8716544 },
+                  { "name": "T-Rex 3", "deviceSource": 8716545 },
+                  { "name": "T-Rex 3", "deviceSource": 8716547 }
+                ],
+                "designWidth": 480
+              }
+            },
+            "i18n": { "en-US": { "appName": "Photo Test" } },
+            "defaultLanguage": "en-US"
+          }
+          END_OF_FILE
+          cat > app.js <<'END_OF_FILE'
+          import { BaseApp } from "@zeppos/zml/base-app";
+
+          App(BaseApp({ globalData: {}, onCreate() {}, onDestroy() {} }));
+          END_OF_FILE
+          cat > app-side/index.js <<'END_OF_FILE'
+          // Runs inside the Zepp app on the phone:
+          // download PNG -> convert to the watch format -> send over Bluetooth.
+          import { BaseSideService, convertLib } from "@zeppos/zml/base-side";
+          import { runChecks } from "./checks";
+
+          // Public cat photo, 451x300, about 240 KB
+          const PHOTO_URL =
+            "https://raw.githubusercontent.com/scikit-image/scikit-image/v0.22.0/skimage/data/chelsea.png";
+
+          let busy = false;
+
+          function errText(e) {
+            if (!e) return "unknown";
+            return typeof e === "string" ? e : e.message || JSON.stringify(e);
+          }
+
+          AppSideService(
+            BaseSideService({
+              onInit() {},
+              onRun() {},
+              onDestroy() {},
+
+              onRequest(req, res) {
+                if (req.method !== "PHOTO" && req.method !== "CHECKS") return res("unknown method");
+                if (busy) return res(null, { ok: false, error: "busy" });
+                res(null, { ok: true });
+                if (req.method === "PHOTO") return this.sendPhoto();
+                busy = true;
+                const free = () => (busy = false);
+                runChecks(this).then(free, free);
+              },
+
+              async sendPhoto() {
+                busy = true;
+                const name = "p" + Date.now() + ".png";
+                const path = "data://download/" + name;
+                let step = "download";
+                try {
+                  this.call({ type: "STEP", step });
+                  const saved = await this.getFile(PHOTO_URL, path);
+
+                  step = "convert";
+                  this.call({ type: "STEP", step });
+                  const out = await convertLib.convert({ filePath: saved, targetFilePath: path });
+
+                  step = "send";
+                  this.call({ type: "STEP", step });
+                  await this.pushFile((out && out.targetFilePath) || path, { name });
+                } catch (e) {
+                  this.call({ type: "FAIL", step, error: errText(e) });
+                }
+                busy = false;
+              },
+
+              getFile(url, filePath) {
+                return new Promise((resolve, reject) => {
+                  const task = this.download(url, { timeout: 60000, filePath });
+                  if (!task) return reject(new Error("no download task"));
+                  task.onSuccess = (ev) => {
+                    const r = ev || {};
+                    if (r.statusCode && r.statusCode !== 200) return reject(new Error("HTTP " + r.statusCode));
+                    resolve(r.filePath || r.tempFilePath || filePath);
+                  };
+                  task.onFail = (ev) => reject(new Error("code " + ((ev && ev.code) || "?")));
+                });
+              },
+
+              pushFile(filePath, params) {
+                return new Promise((resolve, reject) => {
+                  const task = this.sendFile(filePath, params);
+                  if (!task) return reject(new Error("no transfer task"));
+                  const timer = setTimeout(() => reject(new Error("timeout")), 5 * 60 * 1000);
+                  task.on("change", (ev) => {
+                    const state = ev && ev.data ? ev.data.readyState : task.readyState;
+                    if (state === "transferred") {
+                      clearTimeout(timer);
+                      resolve();
+                    } else if (state === "error" || state === "canceled") {
+                      clearTimeout(timer);
+                      reject(new Error(state));
+                    }
+                  });
+                });
+              },
+            })
+          );
+          END_OF_FILE
+          cat > app-side/checks.js <<'END_OF_FILE'
+          // Checks what the phone side can do, because Zepp's docs don't cover it.
+          // No sign-in and no personal data: only public files and Beeper's public version page.
+          import { convertLib } from "@zeppos/zml/base-side";
+
+          const BASE = "https://raw.githubusercontent.com/scikit-image/scikit-image/v0.22.0/skimage/data/";
+          const PNG_SIZE = 240512;
+
+          function short(e) {
+            return String((e && e.message) || e || "?").slice(0, 40);
+          }
+
+          // Accepts whatever fs.readFile returns and gives real bytes, or null
+          function toBytes(v) {
+            if (!v) return null;
+            if (typeof v === "object" && v.data && !v.byteLength) v = v.data;
+            if (v instanceof ArrayBuffer) return new Uint8Array(v);
+            if (typeof v === "object" && v.buffer) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+            return null;
+          }
+
+          function isPng(b) {
+            return !!b && b.length === PNG_SIZE && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71;
+          }
+
+          async function readBytes(path) {
+            const seen = [];
+            const tries = [undefined, { encoding: "binary" }, { encoding: "base64" }];
+            for (let i = 0; i < tries.length; i++) {
+              try {
+                const raw = await (tries[i] ? fs.readFile(path, tries[i]) : fs.readFile(path));
+                const bytes = toBytes(raw);
+                if (isPng(bytes)) return { bytes, how: "bytes" + i };
+                if (typeof raw === "string" && raw.slice(0, 5) === "iVBOR") return { bytes: null, how: "base64-" + i };
+                seen.push(typeof raw + (raw && raw.length ? raw.length : ""));
+              } catch (e) {
+                seen.push(short(e));
+              }
+            }
+            throw new Error(seen.join(","));
+          }
+
+          export async function runChecks(host) {
+            const lines = [];
+            const check = async (name, fn) => {
+              try {
+                lines.push(name + " OK " + ((await fn()) || ""));
+              } catch (e) {
+                lines.push(name + " NO " + short(e));
+              }
+              host.call({ type: "CHECKS", lines, done: false });
+            };
+            const png = "data://download/c" + Date.now() + ".png";
+            const jpg = png.replace(".png", ".jpg");
+            let bytes = null;
+
+            await check("1 beeper", async () => {
+              const r = await fetch({ url: "https://matrix.beeper.com/_matrix/client/versions", method: "GET" });
+              if (r.status && r.status !== 200) throw new Error("HTTP " + r.status);
+              const body = typeof r.body === "string" ? r.body : JSON.stringify(r.body);
+              if (body.indexOf("versions") < 0) throw new Error("bad reply");
+            });
+            await check("2 jpeg", async () => {
+              await host.getFile(BASE + "rocket.jpg", jpg);
+              const r = await convertLib.convert({ filePath: jpg, targetFilePath: jpg + "_out" });
+              const size = r && r.options && r.options.size;
+              if (!size) throw new Error("no size");
+              return Math.round(size / 1024) + "KB";
+            });
+            await check("3 read", async () => {
+              await host.getFile(BASE + "chelsea.png", png);
+              const r = await readBytes(png);
+              bytes = r.bytes;
+              return r.how;
+            });
+            await check("4 write", async () => {
+              if (!bytes) throw new Error("no bytes");
+              const copy = png.replace(".png", "w.png");
+              let how = "u8";
+              try {
+                await fs.writeFile(copy, bytes);
+                if (!isPng((await readBytes(copy)).bytes)) throw new Error("mismatch");
+              } catch (e) {
+                how = "buf";
+                await fs.writeFile(copy, bytes.slice().buffer);
+                if (!isPng((await readBytes(copy)).bytes)) throw new Error("mismatch");
+              }
+              return how;
+            });
+            await check("5 speed", async () => {
+              const box = new Uint8Array(65536);
+              const t = Date.now();
+              let x = 1;
+              for (let i = 0; i < 5000000; i++) {
+                x = Math.imul(x, 1103515245) + 12345;
+                box[i & 65535] ^= x >>> 16;
+              }
+              return Date.now() - t + "ms";
+            });
+            host.call({ type: "CHECKS", lines, done: true });
+          }
+          END_OF_FILE
+          cat > page/index.js <<'END_OF_FILE'
+          // Runs on the watch: photo test and phone checks.
+          import hmUI from "@zos/ui";
+          import { px } from "@zos/utils";
+          import { setPageBrightTime } from "@zos/display";
+          import { BasePage } from "@zeppos/zml/base-page";
+
+          const STEPS = { download: "מוריד תמונה", convert: "ממיר", send: "שולח לשעון" };
+          const TEXT = { color: 0xffffff, align_h: hmUI.align.CENTER_H, align_v: hmUI.align.CENTER_V };
+
+          // The docs don't say which path the image widget expects, so a tap tries the next one
+          function pathsFor(file) {
+            const name = (file.params && file.params.name) || file.fileName || "";
+            return [file.filePath, "data://download/" + name, "download/" + name, name].filter(
+              (p, i, all) => p && all.indexOf(p) === i
+            );
+          }
+
+          Page(
+            BasePage({
+              state: { started: 0, loading: false, paths: [], index: 0, info: "" },
+
+              build() {
+                try {
+                  setPageBrightTime({ brightTime: 300000 });
+                } catch (e) {}
+                const s = this.state;
+
+                s.title = hmUI.createWidget(hmUI.widget.TEXT, {
+                  ...TEXT, x: px(60), y: px(70), w: px(360), h: px(60), text_size: px(40), text: "בדיקת תמונה",
+                });
+                s.status = hmUI.createWidget(hmUI.widget.TEXT, {
+                  ...TEXT, x: px(50), y: px(150), w: px(380), h: px(130), text_size: px(30),
+                  text_style: hmUI.text_style.WRAP, text: "לחץ על הכפתור",
+                });
+                s.button = hmUI.createWidget(hmUI.widget.BUTTON, {
+                  x: px(100), y: px(290), w: px(280), h: px(70), radius: px(35),
+                  normal_color: 0x1f8f4e, press_color: 0x14663a,
+                  text_size: px(34), text: "הבא תמונה", click_func: () => this.start("PHOTO"),
+                });
+                s.button2 = hmUI.createWidget(hmUI.widget.BUTTON, {
+                  x: px(130), y: px(374), w: px(220), h: px(64), radius: px(32),
+                  normal_color: 0x2f5fa8, press_color: 0x1f3f70,
+                  text_size: px(30), text: "בדיקות", click_func: () => this.start("CHECKS"),
+                });
+              },
+
+              say(text) {
+                this.state.status.setProperty(hmUI.prop.TEXT, text);
+              },
+
+              start(method) {
+                const s = this.state;
+                if (s.loading) return;
+                s.loading = true;
+                s.started = Date.now();
+                this.say("מתחבר לטלפון");
+                this.request({ method })
+                  .then((r) => {
+                    if (r && r.ok === false) this.fail(r.error);
+                  })
+                  .catch(() => this.fail("אין תשובה מאפליקציית Zepp"));
+              },
+
+              fail(text) {
+                this.state.loading = false;
+                this.say("שגיאה: " + text);
+              },
+
+              onCall(msg) {
+                if (!msg) return;
+                if (msg.type === "STEP") this.say(STEPS[msg.step] || msg.step);
+                if (msg.type === "CHECKS") this.showChecks(msg);
+                if (msg.type === "FAIL") this.fail(msg.step + " / " + msg.error);
+              },
+
+              showChecks(msg) {
+                const s = this.state;
+                const text = msg.lines.join("\n") + (msg.done ? "\nDONE" : "\n...");
+                if (msg.done) s.loading = false;
+                if (s.checks) return s.checks.setProperty(hmUI.prop.TEXT, text);
+                hmUI.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: 0, w: px(480), h: px(480), color: 0x000000 });
+                s.checks = hmUI.createWidget(hmUI.widget.TEXT, {
+                  ...TEXT, x: px(50), y: px(70), w: px(380), h: px(340), text_size: px(26),
+                  text_style: hmUI.text_style.WRAP, text,
+                });
+              },
+
+              onReceivedFile(file) {
+                let done = false;
+                const finish = () => {
+                  if (done) return;
+                  done = true;
+                  this.received(file);
+                };
+                file.on("progress", (ev) => {
+                  const d = (ev && ev.data) || {};
+                  if (!done && d.fileSize) this.say(Math.floor((d.loadedSize * 100) / d.fileSize) + "%");
+                });
+                file.on("change", (ev) => {
+                  const state = ev && ev.data ? ev.data.readyState : file.readyState;
+                  if (state === "transferred") finish();
+                  if (state === "error" || state === "canceled") this.fail(state);
+                });
+                if (file.readyState === "transferred") finish();
+              },
+
+              received(file) {
+                const s = this.state;
+                s.loading = false;
+                s.paths = pathsFor(file);
+                s.index = 0;
+                const seconds = Math.round((Date.now() - s.started) / 1000);
+                s.info = seconds + "s  " + Math.round((file.fileSize || 0) / 1024) + "KB";
+                this.show();
+              },
+
+              show() {
+                const s = this.state;
+                [s.img, s.cover, s.caption].forEach((w) => w && hmUI.deleteWidget(w));
+
+                // Black layer over the first screen; it also catches taps when the photo fails to load
+                s.cover = hmUI.createWidget(hmUI.widget.FILL_RECT, {
+                  x: 0, y: 0, w: px(480), h: px(480), color: 0x000000,
+                });
+                s.img = hmUI.createWidget(hmUI.widget.IMG, {
+                  x: px(14), y: px(90), w: px(451), h: px(300), src: s.paths[s.index],
+                });
+                s.caption = hmUI.createWidget(hmUI.widget.TEXT, {
+                  ...TEXT, x: px(90), y: px(400), w: px(300), h: px(40), text_size: px(24),
+                  text: s.info + "  path " + (s.index + 1) + "/" + s.paths.length,
+                });
+                const next = () => {
+                  s.index = (s.index + 1) % s.paths.length;
+                  setTimeout(() => this.show(), 20);
+                };
+                s.cover.addEventListener(hmUI.event.CLICK_UP, next);
+                s.img.addEventListener(hmUI.event.CLICK_UP, next);
+              },
+            })
+          );
+          END_OF_FILE
+          base64 -d > assets/gt.r/icon.png <<'END_OF_FILE'
+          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
+          TfwPkmk5syO/YqgAAAAASUVORK5CYII=
+          END_OF_FILE
+
+      - name: Build and make the QR code
+        uses: nailujx86/zeppos-release-action@0716b0fb99fef7a4a928e3856884a35bcc0c202c
+        with:
+          base-url: raw.githubusercontent.com/${{ github.repository }}/builds/r${{ github.run_number }}
+          publish-release: true
+
+      - name: Publish the install file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIR: r${{ github.run_number }}
+        run: |
+          git init -q -b builds "$RUNNER_TEMP/builds"
+          mkdir "$RUNNER_TEMP/builds/$DIR"
+          cp zepp-site/*.zpk zepp-site/*.png "$RUNNER_TEMP/builds/$DIR/"
+          cd "$RUNNER_TEMP/builds"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -qm "build $DIR"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" builds
