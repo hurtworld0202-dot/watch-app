@@ -1,4 +1,4 @@
-# Builds the photo test app for the Amazfit T-Rex 3 and publishes an install QR code.
+# Builds the app for the Amazfit T-Rex 3 and puts the install file on the "builds" branch.
 name: Build watch app
 on:
   workflow_dispatch:
@@ -16,13 +16,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-
-      - name: Build and make the QR code
-        uses: nailujx86/zeppos-release-action@0716b0fb99fef7a4a928e3856884a35bcc0c202c
-        with:
-          base-url: raw.githubusercontent.com/${{ github.repository }}/builds/r${{ github.run_number }}
-          publish-release: true
-
+      - run: npm install --include=dev
+      - run: npm run build
+      - run: python3 scripts/pack.py
       - name: Publish the install file
         env:
           GH_TOKEN: ${{ github.token }}
@@ -30,7 +26,7 @@ jobs:
         run: |
           git init -q -b builds "$RUNNER_TEMP/builds"
           mkdir "$RUNNER_TEMP/builds/$DIR"
-          cp zepp-site/*.zpk zepp-site/*.png "$RUNNER_TEMP/builds/$DIR/"
+          cp out/app.zpk "$RUNNER_TEMP/builds/$DIR/"
           cd "$RUNNER_TEMP/builds"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
