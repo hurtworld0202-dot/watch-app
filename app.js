@@ -1,3 +1,4 @@
 import { BaseApp } from "@zeppos/zml/base-app";
 
-App(BaseApp({ globalData: {}, onCreate() {}, onDestroy() {} }));
+// "open" carries what the next page should show
+App(BaseApp({ globalData: { open: {} }, onCreate() {}, onDestroy() {} }));

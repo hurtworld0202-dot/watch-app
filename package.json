@@ -1,10 +1,14 @@
 {
-  "name": "watch-photo-test",
-  "version": "0.4.0",
+  "name": "watch-chats",
+  "version": "1.0.0",
   "private": true,
   "main": "app.js",
-  "scripts": { "build": "zeus build" },
-  "dependencies": { "@zeppos/zml": "0.0.9" },
+  "scripts": {
+    "build": "zeus build"
+  },
+  "dependencies": {
+    "@zeppos/zml": "0.0.9"
+  },
   "devDependencies": {
     "@zeppos/device-types": "^3.0.0",
     "@zeppos/zeus-cli": "^1.10.2"

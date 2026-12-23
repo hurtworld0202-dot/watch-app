@@ -1,18 +1,64 @@
-// Runs inside the Zepp app on the phone:
-// download PNG -> convert to the watch format -> send over Bluetooth.
+// Runs inside the Zepp app on the phone. The watch asks; this answers.
 import { BaseSideService, convertLib } from "@zeppos/zml/base-side";
-import { runChecks } from "./checks";
+import { createClient } from "./beeper";
+import { smallPng } from "./image";
 
-// Small cat photo (240x160, 256 colors), to measure how fast a small image arrives
-const PHOTO_URL =
-  "https://raw.githubusercontent.com/hurtworld0202-dot/watch-app/main/test-images/cat-240.png";
+const storage = () => settings.settingsStorage;
 
-let busy = false;
+const client = createClient({
+  load() {
+    try {
+      return JSON.parse(storage().getItem("session") || "null");
+    } catch (err) {
+      return null;
+    }
+  },
+  save(value) {
+    if (value) storage().setItem("session", JSON.stringify(value));
+    else storage().removeItem("session");
+  },
+});
 
-function errText(e) {
-  if (!e) return "unknown";
-  return typeof e === "string" ? e : e.message || JSON.stringify(e);
+const HEBREW = {
+  M_FORBIDDEN: "שם המשתמש או הסיסמה לא נכונים",
+  M_LIMIT_EXCEEDED: "יותר מדי ניסיונות, נסה שוב בעוד כמה דקות",
+  M_UNKNOWN_TOKEN: "החיבור פג, התחבר שוב ב-Zepp",
+  BAD_KEY: "קוד השחזור לא תקין, בדוק שהעתקת את כולו",
+  WRONG_KEY: "קוד השחזור לא מתאים לחשבון הזה",
+  NO_BACKUP: "לא נמצא גיבוי מפתחות בחשבון",
+};
+const explain = (err) =>
+  HEBREW[err && err.code] || HEBREW[err && err.message] || "שגיאה: " + String((err && err.message) || err).slice(0, 80);
+
+let signingIn = false;
+
+async function signIn() {
+  if (signingIn) return;
+  signingIn = true;
+  const s = storage();
+  const say = (text) => s.setItem("status", text);
+  try {
+    const user = (s.getItem("f_user") || "").trim();
+    const password = s.getItem("f_pass") || "";
+    const key = s.getItem("f_key") || "";
+    if (!client.signedIn()) {
+      if (!user || !password) throw new Error("חסר שם משתמש או סיסמה");
+      say("מתחבר...");
+      await client.login(user, password);
+    }
+    s.removeItem("f_pass"); // never kept after it was used
+    if (!key) throw new Error("חסר קוד שחזור");
+    say("פותח את המפתחות...");
+    await client.unlock(key);
+    s.removeItem("f_key");
+    say("מחובר! אפשר לפתוח את Watch Chats בשעון");
+  } catch (err) {
+    say(explain(err));
+  }
+  signingIn = false;
 }
+
+let photoBusy = false;
 
 AppSideService(
   BaseSideService({
@@ -20,67 +66,51 @@ AppSideService(
     onRun() {},
     onDestroy() {},
 
+    onSettingsChange({ key, newValue }) {
+      if (!newValue) return;
+      if (key === "do_login") signIn();
+      if (key === "do_logout") client.logout().then(() => storage().setItem("status", "התנתקת"));
+    },
+
     onRequest(req, res) {
-      if (req.method !== "PHOTO" && req.method !== "CHECKS") return res("unknown method");
-      if (busy) return res(null, { ok: false, error: "busy" });
-      res(null, { ok: true });
-      if (req.method === "PHOTO") return this.sendPhoto();
-      busy = true;
-      const free = () => (busy = false);
-      runChecks(this).then(free, free);
+      const answer = (work) =>
+        work.then(
+          (data) => res(null, { ok: true, data }),
+          (err) => res(null, { ok: false, error: explain(err) })
+        );
+      if (!client.ready()) return res(null, { ok: false, login: true });
+      if (req.method === "CHATS") return answer(client.chats());
+      if (req.method === "MESSAGES") return answer(client.messages(req.room));
+      if (req.method === "PHOTO") return answer(this.sendPhoto(req.room, req.id));
+      res(null, { ok: false, error: "unknown" });
     },
 
-    async sendPhoto() {
-      busy = true;
-      const name = "p" + Date.now() + ".png";
-      const path = "data://download/" + name;
-      let step = "download";
+    // Answers with the photo's size as soon as it is ready; the file follows over Bluetooth
+    async sendPhoto(room, id) {
+      if (photoBusy) throw new Error("תמונה אחרת עוד בדרך");
+      photoBusy = true;
       try {
-        this.call({ type: "STEP", step });
-        const saved = await this.getFile(PHOTO_URL, path);
-
-        step = "convert";
-        this.call({ type: "STEP", step });
-        const out = await convertLib.convert({ filePath: saved, targetFilePath: path });
-
-        step = "send";
-        this.call({ type: "STEP", step });
-        await this.pushFile((out && out.targetFilePath) || path, { name });
-      } catch (e) {
-        this.call({ type: "FAIL", step, error: errText(e) });
-      }
-      busy = false;
-    },
-
-    getFile(url, filePath) {
-      return new Promise((resolve, reject) => {
-        const task = this.download(url, { timeout: 60000, filePath });
-        if (!task) return reject(new Error("no download task"));
-        task.onSuccess = (ev) => {
-          const r = ev || {};
-          if (r.statusCode && r.statusCode !== 200) return reject(new Error("HTTP " + r.statusCode));
-          resolve(r.filePath || r.tempFilePath || filePath);
-        };
-        task.onFail = (ev) => reject(new Error("code " + ((ev && ev.code) || "?")));
-      });
-    },
-
-    pushFile(filePath, params) {
-      return new Promise((resolve, reject) => {
-        const task = this.sendFile(filePath, params);
-        if (!task) return reject(new Error("no transfer task"));
-        const timer = setTimeout(() => reject(new Error("timeout")), 5 * 60 * 1000);
+        const original = await client.photo(room, id);
+        const small = await smallPng(original.bytes, original.mime);
+        const name = "p" + Date.now() + ".png";
+        const path = "data://download/" + name;
+        await fs.writeFile(path, small.bytes);
+        const out = await convertLib.convert({ filePath: path, targetFilePath: path });
+        const target = (out && out.targetFilePath) || path;
+        const task = this.sendFile(target, { name, id });
         task.on("change", (ev) => {
-          const state = ev && ev.data ? ev.data.readyState : task.readyState;
-          if (state === "transferred") {
-            clearTimeout(timer);
-            resolve();
-          } else if (state === "error" || state === "canceled") {
-            clearTimeout(timer);
-            reject(new Error(state));
+          const state = ev && ev.data && ev.data.readyState;
+          if (state !== "transferred" && state !== "error" && state !== "canceled") return;
+          for (const p of [path, target]) {
+            try {
+              Promise.resolve(fs.removeFile(p)).catch(() => {}); // decrypted photos don't stay on the phone
+            } catch (err) {}
           }
         });
-      });
+        return { width: small.width, height: small.height };
+      } finally {
+        photoBusy = false;
+      }
     },
   })
 );

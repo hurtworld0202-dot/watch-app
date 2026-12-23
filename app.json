@@ -1,32 +1,66 @@
 {
   "configVersion": "v3",
   "app": {
-    "appId": 1094374,
-    "appName": "Photo Test 4",
+    "appId": 1094380,
+    "appName": "Watch Chats",
     "appType": "app",
-    "version": { "code": 4, "name": "0.4.0" },
+    "version": {
+      "code": 10,
+      "name": "1.0.0"
+    },
     "icon": "icon.png",
     "vender": "adiel",
-    "description": "Downloads one photo and shows it on the watch"
+    "description": "Read Beeper chats and photos on the watch"
   },
-  "permissions": ["data:os.device.info", "device:os.ble"],
+  "permissions": [
+    "data:os.device.info",
+    "device:os.ble"
+  ],
   "runtime": {
-    "apiVersion": { "compatible": "3.0", "target": "3.0", "minVersion": "3.0" }
+    "apiVersion": {
+      "compatible": "3.0",
+      "target": "3.0",
+      "minVersion": "3.0"
+    }
   },
   "targets": {
     "gt": {
       "module": {
-        "page": { "pages": ["page/index"] },
-        "app-side": { "path": "app-side/index" }
+        "page": {
+          "pages": [
+            "page/index",
+            "page/chat",
+            "page/photo"
+          ]
+        },
+        "app-side": {
+          "path": "app-side/index"
+        },
+        "setting": {
+          "path": "setting/index"
+        }
       },
       "platforms": [
-        { "name": "T-Rex 3", "deviceSource": 8716544 },
-        { "name": "T-Rex 3", "deviceSource": 8716545 },
-        { "name": "T-Rex 3", "deviceSource": 8716547 }
+        {
+          "name": "T-Rex 3",
+          "deviceSource": 8716544
+        },
+        {
+          "name": "T-Rex 3",
+          "deviceSource": 8716545
+        },
+        {
+          "name": "T-Rex 3",
+          "deviceSource": 8716547
+        }
       ],
       "designWidth": 480
     }
   },
-  "i18n": { "en-US": { "appName": "Photo Test 4" } },
+  "i18n": {
+    "en-US": {
+      "appName": "Watch Chats"
+    }
+  },
   "defaultLanguage": "en-US"
 }
