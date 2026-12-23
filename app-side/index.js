@@ -23,12 +23,16 @@ const HEBREW = {
   M_FORBIDDEN: "שם המשתמש או הסיסמה לא נכונים",
   M_LIMIT_EXCEEDED: "יותר מדי ניסיונות, נסה שוב בעוד כמה דקות",
   M_UNKNOWN_TOKEN: "החיבור פג, התחבר שוב ב-Zepp",
-  BAD_KEY: "קוד השחזור לא תקין, בדוק שהעתקת את כולו",
-  WRONG_KEY: "קוד השחזור לא מתאים לחשבון הזה",
-  NO_BACKUP: "לא נמצא גיבוי מפתחות בחשבון",
+  WRONG_KEY: "הקוד תקין, אבל לא שייך לחשבון הזה. אולי נוצר קוד חדש יותר ב-Beeper",
+  NO_BACKUP: "לחשבון עדיין אין גיבוי מפתחות. פתח את Beeper בטלפון ונסה שוב",
+  OLD_BACKUP: "גיבוי המפתחות בחשבון נוצר עם קוד אחר",
 };
+const badKey = (n) =>
+  n === 48
+    ? "יש 48 תווים כמו שצריך, אבל אחד מהם לא נכון. העתק את הקוד שוב"
+    : "נקלטו " + n + " תווים, וצריך 48. העתק את הקוד שוב";
 const explain = (err) =>
-  HEBREW[err && err.code] || HEBREW[err && err.message] || "שגיאה: " + String((err && err.message) || err).slice(0, 80);
+  err && err.message === "BAD_KEY" ? badKey(err.length) : HEBREW[err && err.code] || HEBREW[err && err.message] || "שגיאה: " + String((err && err.message) || err).slice(0, 80);
 
 let signingIn = false;
 
@@ -51,9 +55,10 @@ async function signIn() {
     say("פותח את המפתחות...");
     await client.unlock(key);
     s.removeItem("f_key");
-    say("מחובר! אפשר לפתוח את Watch Chats בשעון");
+    say("מחובר! אפשר לפתוח את Watch Chats 2 בשעון");
   } catch (err) {
-    say(explain(err));
+    const stage = client.signedIn() ? "הסיסמה בסדר. " : "";
+    say(stage + explain(err));
   }
   signingIn = false;
 }

@@ -72,17 +72,29 @@ export function createClient(store) {
 
   async function unlock(recoveryKey) {
     const key = C.parseRecoveryKey(recoveryKey);
-    if (!key) throw new Error("BAD_KEY");
+    if (!key) {
+      const error = new Error("BAD_KEY");
+      error.length = C.cleanRecoveryKey(recoveryKey).length;
+      throw error;
+    }
     const data = "/_matrix/client/v3/user/" + e(session.user) + "/account_data/";
-    const { key: id } = await api("GET", data + "m.secret_storage.default_key");
-    const secret = await api("GET", data + "m.megolm_backup.v1");
+    const stored = async (type) => {
+      try {
+        return await api("GET", data + type);
+      } catch (err) {
+        if (err.code === "M_NOT_FOUND" || err.code === "HTTP_404") throw new Error("NO_BACKUP");
+        throw err;
+      }
+    };
+    const { key: id } = await stored("m.secret_storage.default_key");
+    const secret = await stored("m.megolm_backup.v1");
     const box = secret.encrypted && secret.encrypted[id];
     if (!box) throw new Error("NO_BACKUP");
     const text = C.openSecret(key, "m.megolm_backup.v1", box);
     if (!text) throw new Error("WRONG_KEY");
     const version = await api("GET", "/_matrix/client/v3/room_keys/version");
     const expected = String((version.auth_data || {}).public_key || "").replace(/=+$/, "");
-    if (C.backupPublicKey(C.fromBase64(text)) !== expected) throw new Error("NO_BACKUP");
+    if (C.backupPublicKey(C.fromBase64(text)) !== expected) throw new Error("OLD_BACKUP");
     session.key = text;
     session.version = version.version;
     store.save(session);

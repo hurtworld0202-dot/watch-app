@@ -16,16 +16,17 @@ AppSettingsPage({
       return View({ style: row }, [
         TextInput({
           label,
-          placeholder,
-          value: secret && value ? "••••••••" : value,
+          // Secrets are never shown again, so a new paste always replaces the old one
+          placeholder: secret && value ? "נשמר ✓ (הדבק שוב כדי להחליף)" : placeholder,
+          value: secret ? "" : value,
           onChange: (v) => {
-            if (v.indexOf("•") < 0) s.setItem(key, v);
+            if (v || !secret) s.setItem(key, v);
           },
         }),
       ]);
     };
 
-    const items = [Text({ paragraph: true, style: { display: "block", fontSize: "20px", fontWeight: "bold" } }, "Watch Chats")];
+    const items = [Text({ paragraph: true, style: { display: "block", fontSize: "20px", fontWeight: "bold" } }, "Watch Chats 2")];
     if (status) items.push(Text({ paragraph: true, style: { ...note, color: "#1f6f43", fontSize: "16px" } }, status));
 
     if (session && session.key) {
@@ -50,6 +51,15 @@ AppSettingsPage({
           onClick: () => s.setItem("do_login", String(Date.now())),
         })
       );
+      if (session) {
+        items.push(
+          Button({
+            label: "התחל מחדש",
+            style: button,
+            onClick: () => s.setItem("do_logout", String(Date.now())),
+          })
+        );
+      }
       items.push(
         Text(
           { paragraph: true, style: note },

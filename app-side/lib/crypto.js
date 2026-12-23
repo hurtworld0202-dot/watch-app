@@ -298,10 +298,15 @@ function aesCbcDecrypt(key, iv, data) {
 /* ---------- Matrix ---------- */
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
+// Copying on a phone can add spaces, dashes, quotes and invisible direction marks
+export function cleanRecoveryKey(text) {
+  return String(text).replace(/[^0-9A-Za-z]/g, "");
+}
+
 // "EsTc LW2K ..." -> 32 key bytes, or null when it was mistyped
 export function parseRecoveryKey(text) {
   const bytes = [];
-  for (const ch of String(text).replace(/\s/g, "")) {
+  for (const ch of cleanRecoveryKey(text)) {
     let carry = B58.indexOf(ch);
     if (carry < 0) return null;
     for (let i = 0; i < bytes.length; i++) {

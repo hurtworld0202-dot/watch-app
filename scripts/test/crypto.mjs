@@ -29,6 +29,9 @@ for (const p of ["", "BOB_"]) {
   console.log("decrypted:", JSON.stringify(clear.content));
 }
 assert.equal(C.parseRecoveryKey("EsTc LW2K PGiF wKEA 3As5 g5c4 BXwk qeeJ ZJV8 Q9fu gUMN UE4e"), null);
+const plain = F.BACKUP_DECRYPTION_KEY_BASE58;
+for (const v of ["\u200f" + plain + "\u200e", "\u2068" + plain + "\u2069", plain.replace(/ /g, "\u200b"), plain.replace(/ /g, "-"), '"' + plain + '"\n'])
+  eq(C.parseRecoveryKey(v), C.parseRecoveryKey(plain));
 // Ratchet: our long jump must match a session exported later
 const a = C.importSession(F.MEGOLM_SESSION_DATA.session_key), b = C.importSession(F.RATCHTED_MEGOLM_SESSION_DATA.session_key);
 console.log("ratchet", a.index, "->", b.index);
