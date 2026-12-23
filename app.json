@@ -1,0 +1,32 @@
+{
+  "configVersion": "v3",
+  "app": {
+    "appId": 1094371,
+    "appName": "Photo Test",
+    "appType": "app",
+    "version": { "code": 2, "name": "0.2.0" },
+    "icon": "icon.png",
+    "vender": "adiel",
+    "description": "Downloads one photo and shows it on the watch"
+  },
+  "permissions": ["data:os.device.info", "device:os.ble"],
+  "runtime": {
+    "apiVersion": { "compatible": "3.0", "target": "3.0", "minVersion": "3.0" }
+  },
+  "targets": {
+    "gt": {
+      "module": {
+        "page": { "pages": ["page/index"] },
+        "app-side": { "path": "app-side/index" }
+      },
+      "platforms": [
+        { "name": "T-Rex 3", "deviceSource": 8716544 },
+        { "name": "T-Rex 3", "deviceSource": 8716545 },
+        { "name": "T-Rex 3", "deviceSource": 8716547 }
+      ],
+      "designWidth": 480
+    }
+  },
+  "i18n": { "en-US": { "appName": "Photo Test" } },
+  "defaultLanguage": "en-US"
+}
