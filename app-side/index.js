@@ -3,9 +3,9 @@
 import { BaseSideService, convertLib } from "@zeppos/zml/base-side";
 import { runChecks } from "./checks";
 
-// Public cat photo, 451x300, about 240 KB
+// Small cat photo (240x160, 256 colors), to measure how fast a small image arrives
 const PHOTO_URL =
-  "https://raw.githubusercontent.com/scikit-image/scikit-image/v0.22.0/skimage/data/chelsea.png";
+  "https://raw.githubusercontent.com/hurtworld0202-dot/watch-app/main/test-images/cat-240.png";
 
 let busy = false;
 

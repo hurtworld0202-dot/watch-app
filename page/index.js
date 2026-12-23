@@ -78,9 +78,9 @@ Page(
       const text = msg.lines.join("\n") + (msg.done ? "\nDONE" : "\n...");
       if (msg.done) s.loading = false;
       if (s.checks) return s.checks.setProperty(hmUI.prop.TEXT, text);
-      hmUI.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: 0, w: px(480), h: px(480), color: 0x000000 });
+      hmUI.createWidget(hmUI.widget.FILL_RECT, { x: 0, y: 0, w: px(480), h: px(900), color: 0x000000 });
       s.checks = hmUI.createWidget(hmUI.widget.TEXT, {
-        ...TEXT, x: px(50), y: px(70), w: px(380), h: px(340), text_size: px(26),
+        ...TEXT, x: px(50), y: px(70), w: px(380), h: px(760), text_size: px(24), align_v: hmUI.align.TOP,
         text_style: hmUI.text_style.WRAP, text,
       });
     },
@@ -123,7 +123,7 @@ Page(
         x: 0, y: 0, w: px(480), h: px(480), color: 0x000000,
       });
       s.img = hmUI.createWidget(hmUI.widget.IMG, {
-        x: px(14), y: px(90), w: px(451), h: px(300), src: s.paths[s.index],
+        x: px(14), y: px(90), w: px(451), h: px(300), auto_scale: true, src: s.paths[s.index],
       });
       s.caption = hmUI.createWidget(hmUI.widget.TEXT, {
         ...TEXT, x: px(90), y: px(400), w: px(300), h: px(40), text_size: px(24),

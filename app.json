@@ -4,7 +4,7 @@
     "appId": 1094371,
     "appName": "Photo Test",
     "appType": "app",
-    "version": { "code": 2, "name": "0.2.0" },
+    "version": { "code": 3, "name": "0.3.0" },
     "icon": "icon.png",
     "vender": "adiel",
     "description": "Downloads one photo and shows it on the watch"
