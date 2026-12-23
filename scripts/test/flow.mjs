@@ -62,7 +62,7 @@ function attach(bytes, mime) {
   return { file: { url: "mxc://local.beeper.com/" + id, key: { k: key.toString("base64url") }, iv: b64(iv), hashes: { sha256: b64(nc.createHash("sha256").update(media[id]).digest()) } }, info: { mimetype: mime } };
 }
 const jpeg = fs.readFileSync(process.env.JPEG);
-const A = megolm("!a:b", "s1", 0), A2 = megolm("!a:b", "s2", 250), B = megolm("!b:b", "s3", 0), L = megolm("!b:b", "s4", 0, false);
+const A = megolm("!a:b", "s/1+x", 0), A2 = megolm("!a:b", "s2", 250), B = megolm("!b:b", "s3", 0), L = megolm("!b:b", "s4", 0, false);
 const chatA = [
   ev(G1, A({ msgtype: "m.text", body: "מה קורה אחי?" }), 9e6),
   ev(ME, A({ msgtype: "m.text", body: "הכול טוב 👍" }), 8e6),
@@ -78,7 +78,9 @@ const chatB = [
 ];
 const st = (type, key, content) => ({ type, state_key: key, content, sender: BOT });
 let calls = [];
+const MANGLE = !!process.env.MANGLE; // act like Zepp on iPhone: escape every "%" again
 globalThis.fetch = async ({ url, method, headers, body }) => {
+  if (MANGLE) url = url.replace(/%/g, "%25");
   const u = new URL(url), p = decodeURIComponent(u.pathname), json = (d, status = 200) => ({ status, body: JSON.stringify(d) });
   calls.push(method + " " + p);
   if (p.endsWith("/v3/login")) {
@@ -88,11 +90,19 @@ globalThis.fetch = async ({ url, method, headers, body }) => {
     return json({ user_id: ME, access_token: "T", device_id: "D" });
   }
   assert.equal(headers.Authorization, "Bearer T");
+  const who = p.match(/\/user\/([^/]+)\//);
+  if (who && who[1] !== ME) return json({ errcode: "M_FORBIDDEN", error: "Cannot get account data for other users." }, 403);
+  if (p.endsWith("/filter")) { assert.ok(JSON.parse(body).room.timeline); return json({ filter_id: "9" }); }
   if (p.endsWith("default_key")) return json({ key: "KID" });
   if (p.endsWith("account_data/m.megolm_backup.v1")) return json(secret);
   if (p.endsWith("room_keys/version")) return json({ version: "7", auth_data: { public_key: b64(backupPub) } });
-  const k = p.match(/room_keys\/keys\/(.+)\/(.+)$/);
-  if (k) { assert.equal(u.searchParams.get("version"), "7"); const r = store[k[1] + k[2]]; return r ? json({ session_data: r }) : json({ errcode: "M_NOT_FOUND" }, 404); }
+  const k = p.match(/room_keys\/keys\/([^/]+)$/);
+  if (k) {
+    assert.equal(u.searchParams.get("version"), "7");
+    const mine = Object.entries(store).filter(([id]) => id.startsWith(k[1]));
+    return json({ sessions: Object.fromEntries(mine.map(([id, d]) => [id.slice(k[1].length), { session_data: d }])) });
+  }
+  if (p.endsWith("/sync")) assert.equal(u.searchParams.get("filter"), "9");
   if (p.endsWith("/sync")) return json(u.searchParams.get("since") ? { next_batch: "2" } : { next_batch: "1", rooms: { join: {
     "!a:b": { state: { events: [] }, summary: {}, timeline: { events: chatA } },
     "!b:b": { state: { events: [st("m.room.name", "", { name: "עבודה (WA)" })] }, timeline: { events: chatB } },

@@ -8,13 +8,18 @@ const CHAT_LIMIT = 15;
 const MESSAGE_LIMIT = 20;
 const DAY = 86400000;
 
-const e = encodeURIComponent;
+// Zepp on iPhone appears to escape URLs a second time, so "%40" reaches the server as
+// "%2540". Ids are therefore sent as they are ("@", ":", "!" and "$" are legal in a URL),
+// and anything that would need escaping travels in a request body instead.
+const legal = (s) => String(s).replace(/[^A-Za-z0-9\-._~:@!$'()*+,;=]/g, encodeURIComponent);
 
 export function createClient(store) {
   let session = store.load(); // { user, token, key, version }
   let rooms = {};
   let since = null;
-  const roomKeys = {}; // "room|session" -> Promise of a room key or null
+  let filterId = null;
+  const backups = {}; // room -> { at, keys: Promise of { session id: encrypted key } }
+  const opened = {}; // "room|session" -> usable room key
   const names = {}; // room -> { user: display name }
   const photos = {}; // event id -> photo description
 
@@ -40,6 +45,7 @@ export function createClient(store) {
     data = data || {};
     if ((res.status && res.status >= 400) || data.errcode) {
       const error = new Error(data.error || "HTTP " + res.status);
+      error.path = path.split("?")[0].split("/").pop();
       error.code = data.errcode || "HTTP_" + res.status;
       if (error.code === "M_UNKNOWN_TOKEN") signOutLocal();
       throw error;
@@ -51,6 +57,7 @@ export function createClient(store) {
     session = null;
     rooms = {};
     since = null;
+    filterId = null;
     store.save(null);
   }
 
@@ -77,7 +84,7 @@ export function createClient(store) {
       error.length = C.cleanRecoveryKey(recoveryKey).length;
       throw error;
     }
-    const data = "/_matrix/client/v3/user/" + e(session.user) + "/account_data/";
+    const data = "/_matrix/client/v3/user/" + legal(session.user) + "/account_data/";
     const stored = async (type) => {
       try {
         return await api("GET", data + type);
@@ -108,20 +115,33 @@ export function createClient(store) {
   }
 
   /* ---------- Decryption ---------- */
-  function roomKey(room, id) {
+  // All of a room's keys at once: session ids may contain "/", which can't go in a URL here
+  function roomBackup(room, maxAge) {
+    const known = backups[room];
+    if (known && Date.now() - known.at < maxAge) return known.keys;
+    const keys = api("GET", "/_matrix/client/v3/room_keys/keys/" + legal(room) + "?version=" + legal(session.version))
+      .then((r) => r.sessions || {})
+      .catch((err) => {
+        if (err.code !== "M_NOT_FOUND" && err.code !== "HTTP_404") delete backups[room];
+        return {};
+      });
+    backups[room] = { at: Date.now(), keys };
+    return keys;
+  }
+
+  async function roomKey(room, id) {
     const at = room + "|" + id;
-    if (!roomKeys[at]) {
-      roomKeys[at] = api(
-        "GET",
-        "/_matrix/client/v3/room_keys/keys/" + e(room) + "/" + e(id) + "?version=" + e(session.version)
-      )
-        .then((r) => C.importSession(C.openBackupKey(C.fromBase64(session.key), r.session_data)))
-        .catch(() => {
-          delete roomKeys[at]; // the phone may still be uploading it; ask again next time
-          return null;
-        });
+    if (opened[at]) return opened[at];
+    let row = (await roomBackup(room, 3600000))[id];
+    // The phone may have uploaded it since; look again, but not for every message
+    if (!row) row = (await roomBackup(room, 5000))[id];
+    if (!row) return null;
+    try {
+      opened[at] = C.importSession(C.openBackupKey(C.fromBase64(session.key), row.session_data));
+      return opened[at];
+    } catch (err) {
+      return null;
     }
-    return roomKeys[at];
   }
 
   // Resolves to { type, content }, or null when the key isn't in the backup yet
@@ -176,9 +196,16 @@ export function createClient(store) {
         timeline: { limit: 5, lazy_load_members: true },
       },
     };
+    if (!filterId) {
+      // Without a filter the first load is just slower
+      filterId = await api("POST", "/_matrix/client/v3/user/" + legal(session.user) + "/filter", filter).then(
+        (made) => made.filter_id,
+        () => "none"
+      );
+    }
     const r = await api(
       "GET",
-      "/_matrix/client/v3/sync?timeout=0&filter=" + e(JSON.stringify(filter)) + (since ? "&since=" + e(since) : "")
+      "/_matrix/client/v3/sync?timeout=0" + (filterId === "none" ? "" : "&filter=" + legal(filterId)) + (since ? "&since=" + legal(since) : "")
     );
     const joined = (r.rooms && r.rooms.join) || {};
     for (const id of Object.keys(joined)) {
@@ -206,7 +233,7 @@ export function createClient(store) {
       const known = names[id] || {};
       names[id] = known;
       try {
-        const r = await api("GET", "/_matrix/client/v3/rooms/" + e(id) + "/joined_members");
+        const r = await api("GET", "/_matrix/client/v3/rooms/" + legal(id) + "/joined_members");
         for (const u of Object.keys(r.joined || {})) {
           known[u] = r.joined[u].display_name || known[u] || u.slice(1).split(":")[0];
         }
@@ -291,7 +318,7 @@ export function createClient(store) {
 
   async function messages(id) {
     const [page, members] = await Promise.all([
-      api("GET", "/_matrix/client/v3/rooms/" + e(id) + "/messages?dir=b&limit=60"),
+      api("GET", "/_matrix/client/v3/rooms/" + legal(id) + "/messages?dir=b&limit=60"),
       memberNames(id),
     ]);
     const events = (page.chunk || []).filter(
@@ -319,7 +346,7 @@ export function createClient(store) {
   /* ---------- Photos ---------- */
   async function photo(room, id) {
     if (!photos[id]) {
-      const ev = await api("GET", "/_matrix/client/v3/rooms/" + e(room) + "/event/" + e(id));
+      const ev = await api("GET", "/_matrix/client/v3/rooms/" + legal(room) + "/event/" + legal(id));
       const clear = await open(room, ev);
       if (clear) describe(room, ev, clear);
     }

@@ -55,10 +55,12 @@ async function signIn() {
     say("פותח את המפתחות...");
     await client.unlock(key);
     s.removeItem("f_key");
-    say("מחובר! אפשר לפתוח את Watch Chats 2 בשעון");
+    say("מחובר! אפשר לפתוח את Watch Chats 3 בשעון");
   } catch (err) {
-    const stage = client.signedIn() ? "הסיסמה בסדר. " : "";
-    say(stage + explain(err));
+    if (!client.signedIn()) say(explain(err));
+    // Past the password: a refusal is about the request, so show what the server really said
+    else if (err.path) say("הסיסמה בסדר. Beeper סירב (" + err.path + ", " + err.code + "): " + String(err.message).slice(0, 120));
+    else say("הסיסמה בסדר. " + explain(err));
   }
   signingIn = false;
 }
