@@ -1,8 +1,3 @@
-# Watch Chats
+# Smart Test
 
-Read-only Beeper client for the Amazfit T-Rex 3: chats, messages and photos on the watch.
-
-- `app-side/` runs inside the Zepp app on the phone: signs in to Beeper, decrypts, shrinks photos.
-- `page/` runs on the watch. `setting/` is the sign-in screen in the Zepp app.
-- Sign-in details are typed only in the Zepp app. Never put them in this public repository.
-- Every push builds an install file on the `builds` branch.
+Checks one thing on the Amazfit T-Rex 3: can the watch keep running in the background, reach the phone, and show a notification with a button that opens a photo? No sign-in and no messages. The chat app itself is on `main`.

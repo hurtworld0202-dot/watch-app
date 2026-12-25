@@ -1,56 +1,59 @@
-// Chat list
+// Turns the background check on and off
 import hmUI from "@zos/ui";
 import { px } from "@zos/utils";
-import { push } from "@zos/router";
+import * as service from "@zos/app-service";
+import { queryPermission, requestPermission } from "@zos/app";
 import { BasePage } from "@zeppos/zml/base-page";
-import { ask, COLORS, keepBright, statusView, text } from "./common";
 
-const ROW = 104;
+const FILE = "app-service/watcher";
+const permissions = ["device:os.bg_service"];
 
 Page(
   BasePage({
     build() {
-      keepBright(60000);
-      this.status = statusView(() => this.load());
-      this.load();
+      const wrap = { align_h: hmUI.align.CENTER_H, align_v: hmUI.align.CENTER_V, text_style: hmUI.text_style.WRAP };
+      this.label = hmUI.createWidget(hmUI.widget.TEXT, {
+        x: px(60), y: px(90), w: px(360), h: px(180), color: 0xffffff, text_size: px(30), text: "", ...wrap,
+      });
+      hmUI.createWidget(hmUI.widget.BUTTON, {
+        x: px(110), y: px(290), w: px(260), h: px(84), radius: px(42),
+        normal_color: 0x1f8f4e, press_color: 0x14663a, text_size: px(32), text: "הפעל / עצור",
+        click_func: () => this.toggle(),
+      });
+      this.say(this.running() ? "הבדיקה פועלת" : "לחץ כדי להתחיל");
     },
 
-    load() {
-      this.status.show("טוען צ'אטים...");
-      ask(this, { method: "CHATS" }, (chats) => this.draw(chats), (error) => this.status.show(error, true));
+    say(text) {
+      this.label.setProperty(hmUI.prop.TEXT, text);
     },
 
-    draw(chats) {
-      if (!chats.length) return this.status.show("לא נמצאו צ'אטים. ודא שוואטסאפ מחובר דרך Beeper Cloud", true);
-      this.status.clear();
-      text({ x: px(100), y: px(30), w: px(280), h: px(56), text: "צ'אטים", text_size: px(34) });
-      chats.forEach((chat, i) => {
-        const y = 96 + i * (ROW + 10);
-        const open = () => {
-          getApp()._options.globalData.open = chat;
-          push({ url: "page/chat", params: JSON.stringify({ id: chat.id, name: chat.name }) });
-        };
-        const right = { align_h: hmUI.align.RIGHT, text_style: hmUI.text_style.ELLIPSIS };
-        const parts = [
-          hmUI.createWidget(hmUI.widget.FILL_RECT, {
-            x: px(36), y: px(y), w: px(408), h: px(ROW), radius: px(26), color: COLORS.theirs,
-          }),
-          text({ x: px(140), y: px(y + 10), w: px(284), h: px(46), text: chat.name, text_size: px(30), ...right }),
-          text({
-            x: px(54), y: px(y + 10), w: px(86), h: px(46), text: chat.time, text_size: px(20),
-            color: COLORS.dim, align_h: hmUI.align.LEFT,
-          }),
-          text({
-            x: px(56), y: px(y + 54), w: px(368), h: px(38), text: chat.text || " ", text_size: px(24),
-            color: COLORS.dim, ...right,
-          }),
-        ];
-        parts.forEach((w) => w.addEventListener(hmUI.event.CLICK_UP, open));
+    running() {
+      try {
+        return service.getAllAppServices().some((f) => String(f).indexOf("watcher") >= 0);
+      } catch (err) {
+        return false; // not allowed yet, so not running
+      }
+    },
+
+    toggle() {
+      if (this.running()) {
+        service.stop({ file: FILE, complete_func: (r) => this.say(r.result ? "הבדיקה נעצרה" : "לא הצלחתי לעצור") });
+        return;
+      }
+      if (queryPermission({ permissions })[0] === 2) return this.start();
+      requestPermission({
+        permissions,
+        callback: ([result]) => (result === 2 ? this.start() : this.say("צריך לאשר פעולה ברקע")),
       });
-      // Room to scroll the last row away from the round edge
-      hmUI.createWidget(hmUI.widget.FILL_RECT, {
-        x: 0, y: px(96 + chats.length * (ROW + 10)), w: px(10), h: px(110), color: 0x000000,
+    },
+
+    start() {
+      const code = service.start({
+        file: FILE,
+        param: "",
+        complete_func: (r) => this.say(r.result ? "פועל! צא מהאפליקציה וחכה להתראה" : "ההפעלה נכשלה"),
       });
+      if (code) this.say("ההפעלה נכשלה (" + code + ")");
     },
   })
 );

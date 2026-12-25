@@ -1,9 +1,9 @@
-# Builds the app for the Amazfit T-Rex 3 and puts the install file on the "builds" branch.
-name: Build watch app
+# Builds the app for the Amazfit T-Rex 3 and puts the install file on the "builds-test" branch.
+name: Build notification test
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [notify-test]
 permissions:
   contents: write
 jobs:
@@ -24,11 +24,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DIR: r${{ github.run_number }}
         run: |
-          git init -q -b builds "$RUNNER_TEMP/builds"
+          git init -q -b builds-test "$RUNNER_TEMP/builds"
           mkdir "$RUNNER_TEMP/builds/$DIR"
           cp out/app.zpk "$RUNNER_TEMP/builds/$DIR/"
           cd "$RUNNER_TEMP/builds"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add . && git commit -qm "build $DIR"
-          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" builds
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" builds-test
