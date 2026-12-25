@@ -3,6 +3,7 @@ import hmUI from "@zos/ui";
 import { px } from "@zos/utils";
 import { push } from "@zos/router";
 import { BasePage } from "@zeppos/zml/base-page";
+import { recallMessages, rememberMessages } from "./cache";
 import { ask, COLORS, heightOf, keepBright, statusView, text } from "./common";
 
 const WIDTH = 392;
@@ -19,26 +20,37 @@ Page(
     build() {
       keepBright(120000);
       this.status = statusView(() => this.load());
+      this.parts = [];
+      const known = recallMessages(this.chat.id);
+      if (known && known.length) this.draw(known);
       this.load();
     },
 
     load() {
-      this.status.show("טוען הודעות...");
+      if (!this.drawn) this.status.show("טוען הודעות...");
       ask(
         this,
         { method: "MESSAGES", room: this.chat.id },
-        (items) => this.draw(items),
-        (error) => this.status.show(error, true)
+        (items) => {
+          rememberMessages(this.chat.id, items);
+          this.draw(items);
+        },
+        (error) => this.drawn || this.status.show(error, true)
       );
     },
 
     draw(items) {
       if (!items.length) return this.status.show("אין הודעות להצגה", true);
+      const now = JSON.stringify(items);
+      if (now === this.drawn) return;
       this.status.clear();
-      text({
+      this.parts.forEach((w) => hmUI.deleteWidget(w));
+      this.drawn = now;
+      const title = text({
         x: px(100), y: px(30), w: px(280), h: px(56), text: this.chat.name || "", text_size: px(30),
         text_style: hmUI.text_style.ELLIPSIS,
       });
+      this.parts = [title];
       let y = px(100);
       items.forEach((m) => {
         const size = px(m.photo ? 30 : 28);
@@ -59,6 +71,7 @@ Page(
           color: m.photo ? COLORS.accent : m.locked ? COLORS.dim : 0xffffff,
           align_h: hmUI.align.RIGHT, align_v: hmUI.align.TOP,
         });
+        this.parts.push(box, label, content);
         if (m.photo) {
           const open = () => {
             getApp()._options.globalData.open = { room: this.chat.id, id: m.id };
@@ -68,7 +81,7 @@ Page(
         }
         y += h + px(10);
       });
-      hmUI.createWidget(hmUI.widget.FILL_RECT, { x: 0, y, w: px(10), h: px(120), color: 0x000000 });
+      this.parts.push(hmUI.createWidget(hmUI.widget.FILL_RECT, { x: 0, y, w: px(10), h: px(120), color: 0x000000 }));
     },
   })
 );

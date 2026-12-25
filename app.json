@@ -1,12 +1,12 @@
 {
   "configVersion": "v3",
   "app": {
-    "appId": 1094386,
-    "appName": "Watch Chats 6",
+    "appId": 1094387,
+    "appName": "Watch Chats 7",
     "appType": "app",
     "version": {
-      "code": 15,
-      "name": "1.5.0"
+      "code": 16,
+      "name": "1.6.0"
     },
     "icon": "icon.png",
     "vender": "adiel",
@@ -16,7 +16,9 @@
     "data:os.device.info",
     "device:os.ble",
     "device:os.bg_service",
-    "device:os.notification"
+    "device:os.notification",
+    "device:os.alarm",
+    "device:os.local_storage"
   ],
   "runtime": {
     "apiVersion": {
@@ -37,7 +39,8 @@
         },
         "app-service": {
           "services": [
-            "app-service/watcher"
+            "app-service/watcher",
+            "app-service/guard"
           ]
         },
         "app-side": {
@@ -66,7 +69,7 @@
   },
   "i18n": {
     "en-US": {
-      "appName": "Watch Chats 6"
+      "appName": "Watch Chats 7"
     }
   },
   "defaultLanguage": "en-US"

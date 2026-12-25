@@ -12,18 +12,26 @@ const AT_ONCE = 3; // photos brought from one answer
 const KEEP = 12; // photos kept on the watch
 
 const time = new Time();
-const inbox = new TransferFile().inbox;
+let inbox = null;
 
 AppService(
   BasePage({
-    onInit() {
+    onInit(params) {
+      this.from = String(params).indexOf("guard") >= 0 ? "guard" : "app";
       this.minute = 0;
       this.asked = 0; // minute of the unanswered request, or 0
       this.shown = [];
       this.queue = [];
       this.current = null; // the photo on its way: { photo, since, size, path }
       this.files = [];
-      time.onPerMinute(() => this.tick());
+      time.onPerMinute(() => {
+        // One bad minute must not end the service
+        try {
+          this.tick();
+        } catch (err) {
+          this.problem = String((err && err.message) || err).slice(0, 60);
+        }
+      });
     },
 
     // Services may have no timers, so anything lost is noticed by counting minutes
@@ -41,7 +49,7 @@ AppService(
         if (this.asked === mine) this.asked = 0;
       };
       try {
-        this.request({ method: "NEWS", got: this.shown }).then((r) => {
+        this.request({ method: "NEWS", got: this.shown, from: this.from, minute: this.minute, problem: this.problem }).then((r) => {
           done();
           if (r && r.ok) this.add(r.data || []);
         }, done);
@@ -66,6 +74,7 @@ AppService(
       const isCurrent = () => this.current === item;
       const ready = () => isCurrent() && item.size && item.path && this.announce();
       try {
+        if (!inbox) inbox = new TransferFile().inbox;
         // Listening only while a photo is expected leaves other files to the open page
         inbox.on("newfile", () => {
           if (!isCurrent()) return;

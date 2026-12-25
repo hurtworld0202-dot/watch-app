@@ -28,7 +28,7 @@ AppSettingsPage({
       ]);
     };
 
-    const items = [Text({ paragraph: true, style: { display: "block", fontSize: "20px", fontWeight: "bold" } }, "Watch Chats 6")];
+    const items = [Text({ paragraph: true, style: { display: "block", fontSize: "20px", fontWeight: "bold" } }, "Watch Chats 7")];
     if (status) items.push(Text({ paragraph: true, style: { ...note, color: "#1f6f43", fontSize: "16px" } }, status));
 
     if (session && session.key) {

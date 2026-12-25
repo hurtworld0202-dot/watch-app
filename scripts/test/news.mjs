@@ -53,7 +53,7 @@ const boot = () => {
   new Function("notification", "connectStatus", "TransferFile", "rmSync", "Time", "BasePage", "AppService", src)(
     { notify: (x) => notes.push(x) }, () => near, TransferFile, () => removed++, class { onPerMinute(f) { tick = f; } },
     (o) => ({ ...o, request }), (o) => (svc = o));
-  svc.onInit();
+  svc.onInit("from=app");
 };
 const target = (i) => JSON.parse(notes[i].actions[0].param);
 boot();
