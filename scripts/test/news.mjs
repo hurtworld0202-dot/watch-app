@@ -28,16 +28,36 @@ let client = make();
 
 // The real service on a fake watch
 const src = fs.readFileSync(new URL("../../app-service/watcher.js", import.meta.url), "utf8").replace(/^import .*$/gm, "");
-let svc, tick, near = true, mute = false; const notes = [];
+let svc, tick, near = true, mute = false, files = "ok", removed = 0, fileNo = 0; const notes = [];
+const roundTrip = (work) => work.then((data) => JSON.parse(JSON.stringify({ ok: true, data })), () => ({ ok: false }));
 const boot = () => {
-  new Function("notification", "connectStatus", "Time", "BasePage", "AppService", src)(
-    { notify: (x) => notes.push(x) }, () => near, class { onPerMinute(f) { tick = f; } },
-    (o) => ({ ...o, request: (m) => mute ? new Promise(() => {}) : client.news(m.got).then((data) => JSON.parse(JSON.stringify({ ok: true, data })), () => ({ ok: false })) }),
-    (o) => (svc = o));
+  let listener = null, waiting = null;
+  class TransferFile {
+    inbox = { on: (_, f) => (listener = f), off: () => (listener = null), getNextFile: () => { const f = waiting; waiting = null; return f; } };
+  }
+  const deliver = async () => {
+    await flush();
+    if (files === "lost") return;
+    let change;
+    waiting = { filePath: "data://download/" + ++fileNo, readyState: "pending", on: (_, f) => (change = f) };
+    if (listener) listener();
+    if (change) change({ data: { readyState: files === "broken" ? "error" : "transferred" } });
+  };
+  const request = (m) => {
+    if (mute) return new Promise(() => {});
+    if (m.method === "NEWS") return roundTrip(client.news(m.got));
+    if (files === "refused") return Promise.resolve({ ok: false });
+    deliver();
+    return Promise.resolve({ ok: true, data: { width: 240, height: 320 } });
+  };
+  new Function("notification", "connectStatus", "TransferFile", "rmSync", "Time", "BasePage", "AppService", src)(
+    { notify: (x) => notes.push(x) }, () => near, TransferFile, () => removed++, class { onPerMinute(f) { tick = f; } },
+    (o) => ({ ...o, request }), (o) => (svc = o));
   svc.onInit();
 };
+const target = (i) => JSON.parse(notes[i].actions[0].param);
 boot();
-const minutes = async (k) => { for (let i = 0; i < k; i++) { tick(); await flush(); } };
+const minutes = async (k) => { for (let i = 0; i < k; i++) { tick(); await flush(); await flush(); await flush(); await flush(); await flush(); } };
 
 queue = { "!d:b": [ev(A, pic())] };
 await minutes(2); assert.equal(notes.length, 0, "old photos are not announced");
@@ -66,4 +86,13 @@ near = false; queue = { "!d:b": [ev(A, pic())] }; await minutes(5); assert.equal
 near = true; down = true; await minutes(4); assert.equal(notes.length, 6);
 down = false; mute = true; await minutes(3); mute = false; await minutes(5); assert.equal(notes.length, 7);
 assert.equal(client.latest().id, JSON.parse(notes[6].actions[0].param).id);
+assert.ok(notes.every((_, i) => /^data:/.test(target(i).path) && target(i).w === 240), "photos came in advance");
+// When bringing the photo fails, the notification still comes
+for (const [i, mode] of ["refused", "broken", "lost"].entries()) {
+  files = mode; queue = { "!d:b": [ev(A, pic())] };
+  await minutes(4); assert.equal(notes.length, 8 + i, mode); assert.equal(target(7 + i).path, undefined);
+}
+files = "ok";
+for (let i = 0; i < 12; i++) { queue = { "!d:b": [ev(A, pic())] }; await minutes(1); }
+assert.equal(notes.length, 22); assert.ok(removed > 0, "old photos are removed");
 console.log("ok");

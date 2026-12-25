@@ -55,7 +55,7 @@ async function signIn() {
     say("פותח את המפתחות...");
     await client.unlock(key);
     s.removeItem("f_key");
-    say("מחובר! אפשר לפתוח את Watch Chats 5 בשעון");
+    say("מחובר! אפשר לפתוח את Watch Chats 6 בשעון");
   } catch (err) {
     if (!client.signedIn()) say(explain(err));
     // Past the password: a refusal is about the request, so show what the server really said
@@ -93,7 +93,7 @@ AppSideService(
         const note = (text) => storage().setItem("news", "בדיקת תמונות אחרונה: " + clock + text);
         return answer(
           client.news(req.got).then(
-            (list) => (note(""), list),
+            (list) => (note(client.locked() ? " - " + client.locked() + " הודעות מחכות למפתח מ-Beeper" : ""), list),
             (err) => {
               note(" - " + explain(err));
               throw err;

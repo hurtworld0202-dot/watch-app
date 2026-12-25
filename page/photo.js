@@ -20,6 +20,12 @@ Page(
     build() {
       keepBright(300000);
       this.status = statusView(() => this.load());
+      // Photos from a notification were usually brought to the watch in advance
+      if (this.target.path && this.target.w) {
+        this.path = this.target.path;
+        this.size = { width: this.target.w, height: this.target.h };
+        return this.draw();
+      }
       this.load();
     },
 

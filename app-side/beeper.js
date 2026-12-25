@@ -8,6 +8,7 @@ const HOME = "https://matrix.beeper.com";
 const CHAT_LIMIT = 15;
 const MESSAGE_LIMIT = 20;
 const DAY = 86400000;
+const NEWS_WAIT = 20000; // Beeper holds the answer this long, so a new message arrives at once
 const NEWS_AGE = 3 * 3600000; // older photos are not news
 
 // Zepp on iPhone appears to escape URLs a second time, so "%40" reaches the server as
@@ -322,7 +323,7 @@ export function createClient(store) {
     }
     const r = await api(
       "GET",
-      "/_matrix/client/v3/sync?timeout=0&filter=" + legal(saved.filter) + (saved.since ? "&since=" + legal(saved.since) : "")
+      "/_matrix/client/v3/sync?timeout=" + (saved.since && !(saved.ready || []).some((x) => got.indexOf(x.id) < 0) ? NEWS_WAIT : 0) + "&filter=" + legal(saved.filter) + (saved.since ? "&since=" + legal(saved.since) : "")
     );
     const oldest = Date.now() - NEWS_AGE;
     const waiting = (saved.locked || []).filter((x) => x.event.origin_server_ts > oldest);
@@ -475,6 +476,7 @@ export function createClient(store) {
     chats,
     messages,
     news,
+    locked: () => ((session && session.news && session.news.locked) || []).length,
     latest: () => (session && session.news && session.news.latest) || null,
     photo,
     signedIn: () => !!session,
