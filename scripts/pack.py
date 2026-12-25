@@ -39,5 +39,6 @@ print("watch files:", device.namelist())
 
 os.makedirs("out", exist_ok=True)
 with open("out/app.zpk", "wb") as f:
-    f.write(pack([("device.zip", pack(files)), ("app-side.zip", zpk.read("app-side.zip"))]))
+    f.write(pack([("device.zip", pack(files))] + [(n, zpk.read(n)) for n in zpk.namelist() if n == "app-side.zip"]))
+print("package files:", zpk.namelist())
 print("size:", os.path.getsize("out/app.zpk"))

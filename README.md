@@ -1,3 +1,7 @@
-# Smart Test
+# Hacker
 
-Checks one thing on the Amazfit T-Rex 3: can the watch keep running in the background, reach the phone, and show a notification with a button that opens a photo? No sign-in and no messages. The chat app itself is on `main`.
+Watch face for the Amazfit T-Rex 3: time, Hebrew date, weather, heart rate, steps and battery, with a detailed always-on display.
+
+- `watchface/index.js` places the pictures; `design/draw.py` draws them.
+- `scripts/preview.mjs` and `scripts/preview.py` lay the pieces out like the watch does, to check them without one.
+- Digits: Oxanium, SIL Open Font License 1.1.

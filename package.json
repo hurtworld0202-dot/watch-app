@@ -1,13 +1,10 @@
 {
-  "name": "smart-test",
-  "version": "0.1.0",
+  "name": "hacker-face",
+  "version": "1.0.0",
   "private": true,
   "main": "app.js",
   "scripts": {
     "build": "zeus build"
-  },
-  "dependencies": {
-    "@zeppos/zml": "0.0.9"
   },
   "devDependencies": {
     "@zeppos/device-types": "^3.0.0",

@@ -1,23 +1,18 @@
 {
   "configVersion": "v3",
   "app": {
-    "appId": 1094384,
-    "appName": "Smart Test",
-    "appType": "app",
+    "appId": 1094388,
+    "appName": "Hacker",
+    "appType": "watchface",
     "version": {
       "code": 1,
-      "name": "0.1.0"
+      "name": "1.0.0"
     },
-    "icon": "icon.png",
+    "icon": "images/preview.png",
     "vender": "adiel",
-    "description": "Checks whether the watch can notify by itself"
+    "description": "Green terminal watch face with a detailed always-on display"
   },
-  "permissions": [
-    "data:os.device.info",
-    "device:os.ble",
-    "device:os.bg_service",
-    "device:os.notification"
-  ],
+  "permissions": [],
   "runtime": {
     "apiVersion": {
       "compatible": "3.0",
@@ -28,19 +23,11 @@
   "targets": {
     "gt": {
       "module": {
-        "page": {
-          "pages": [
-            "page/index",
-            "page/photo"
-          ]
-        },
-        "app-side": {
-          "path": "app-side/index"
-        },
-        "app-service": {
-          "services": [
-            "app-service/watcher"
-          ]
+        "watchface": {
+          "path": "watchface/index",
+          "main": 1,
+          "editable": 0,
+          "lockscreen": 1
         }
       },
       "platforms": [
@@ -62,7 +49,7 @@
   },
   "i18n": {
     "en-US": {
-      "appName": "Smart Test"
+      "appName": "Hacker"
     }
   },
   "defaultLanguage": "en-US"
