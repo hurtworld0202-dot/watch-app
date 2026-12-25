@@ -28,11 +28,13 @@ AppSettingsPage({
       ]);
     };
 
-    const items = [Text({ paragraph: true, style: { display: "block", fontSize: "20px", fontWeight: "bold" } }, "Watch Chats 4")];
+    const items = [Text({ paragraph: true, style: { display: "block", fontSize: "20px", fontWeight: "bold" } }, "Watch Chats 5")];
     if (status) items.push(Text({ paragraph: true, style: { ...note, color: "#1f6f43", fontSize: "16px" } }, status));
 
     if (session && session.key) {
       items.push(Text({ paragraph: true, style: note }, "חשבון: " + session.user));
+      const news = s.getItem("news");
+      if (news) items.push(Text({ paragraph: true, style: note }, news));
       items.push(
         Button({
           label: "התנתק",

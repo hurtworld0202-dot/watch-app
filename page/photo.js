@@ -40,7 +40,7 @@ Page(
 
     onReceivedFile(file) {
       const params = file.params || {};
-      if (params.id && params.id !== this.target.id) return;
+      if (this.target.id && params.id && params.id !== this.target.id) return;
       const finish = () => {
         this.path = file.filePath;
         this.draw();

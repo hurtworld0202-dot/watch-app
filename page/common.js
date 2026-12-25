@@ -52,7 +52,7 @@ export function statusView(retry) {
   };
 }
 
-const LOGIN = "צריך להתחבר: ב-Zepp, פתח את הגדרות Watch Chats 4";
+const LOGIN = "צריך להתחבר: ב-Zepp, פתח את הגדרות Watch Chats 5";
 
 // Sends a request to the phone and always ends in done(data) or fail(message)
 export function ask(page, message, done, fail) {

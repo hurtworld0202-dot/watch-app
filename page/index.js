@@ -3,9 +3,11 @@ import hmUI from "@zos/ui";
 import { px } from "@zos/utils";
 import { push } from "@zos/router";
 import { BasePage } from "@zeppos/zml/base-page";
+import { setWatching, watching } from "./watching";
 import { ask, COLORS, keepBright, statusView, text } from "./common";
 
 const ROW = 104;
+const TOP = 184;
 
 Page(
   BasePage({
@@ -20,12 +22,25 @@ Page(
       ask(this, { method: "CHATS" }, (chats) => this.draw(chats), (error) => this.status.show(error, true));
     },
 
+    // Turns the photo notifications on and off
+    drawSwitch() {
+      if (this.toggle) hmUI.deleteWidget(this.toggle);
+      const on = watching();
+      this.toggle = hmUI.createWidget(hmUI.widget.BUTTON, {
+        x: px(60), y: px(92), w: px(360), h: px(76), radius: px(38),
+        normal_color: on ? 0x1f8f4e : 0x3a4047, press_color: 0x14663a, text_size: px(28),
+        text: on ? "התראות תמונה: פועל" : "התראות תמונה: כבוי",
+        click_func: () => setWatching(!on, () => this.drawSwitch()),
+      });
+    },
+
     draw(chats) {
       if (!chats.length) return this.status.show("לא נמצאו צ'אטים. ודא שוואטסאפ מחובר דרך Beeper Cloud", true);
       this.status.clear();
       text({ x: px(100), y: px(30), w: px(280), h: px(56), text: "צ'אטים", text_size: px(34) });
+      this.drawSwitch();
       chats.forEach((chat, i) => {
-        const y = 96 + i * (ROW + 10);
+        const y = TOP + i * (ROW + 10);
         const open = () => {
           getApp()._options.globalData.open = chat;
           push({ url: "page/chat", params: JSON.stringify({ id: chat.id, name: chat.name }) });
@@ -49,7 +64,7 @@ Page(
       });
       // Room to scroll the last row away from the round edge
       hmUI.createWidget(hmUI.widget.FILL_RECT, {
-        x: 0, y: px(96 + chats.length * (ROW + 10)), w: px(10), h: px(110), color: 0x000000,
+        x: 0, y: px(TOP + chats.length * (ROW + 10)), w: px(10), h: px(110), color: 0x000000,
       });
     },
   })

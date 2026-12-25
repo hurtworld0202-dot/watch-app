@@ -8,6 +8,7 @@ const HOME = "https://matrix.beeper.com";
 const CHAT_LIMIT = 15;
 const MESSAGE_LIMIT = 20;
 const DAY = 86400000;
+const NEWS_AGE = 3 * 3600000; // older photos are not news
 
 // Zepp on iPhone appears to escape URLs a second time, so "%40" reaches the server as
 // "%2540". Ids are therefore sent as they are ("@", ":", "!" and "$" are legal in a URL),
@@ -284,6 +285,87 @@ export function createClient(store) {
     return list.filter((c) => c.name);
   }
 
+  /* ---------- New photos ---------- */
+  // Follows new messages with its own saved position, so nothing is lost or repeated when Zepp restarts:
+  // { filter, since, locked: [{ room, event }], ready: [{ id, room, name, who, ts }], latest }
+  let following = null;
+
+  // "got" lists the photos the watch already showed; the rest are returned again
+  function news(got) {
+    if (!following) {
+      following = findNews(got || []).then(
+        (list) => ((following = null), list),
+        (err) => {
+          following = null;
+          throw err;
+        }
+      );
+    }
+    return following;
+  }
+
+  async function findNews(got) {
+    const saved = (session && session.news) || {};
+    if (!saved.filter) {
+      const none = { types: [] };
+      const made = await api("POST", "/_matrix/client/v3/user/" + legal(session.user) + "/filter", {
+        presence: none,
+        account_data: none,
+        room: {
+          account_data: none,
+          ephemeral: none,
+          state: none,
+          timeline: { limit: 20, types: ["m.room.message", "m.room.encrypted", "m.sticker"] },
+        },
+      });
+      saved.filter = made.filter_id;
+    }
+    const r = await api(
+      "GET",
+      "/_matrix/client/v3/sync?timeout=0&filter=" + legal(saved.filter) + (saved.since ? "&since=" + legal(saved.since) : "")
+    );
+    const oldest = Date.now() - NEWS_AGE;
+    const waiting = (saved.locked || []).filter((x) => x.event.origin_server_ts > oldest);
+    const joined = (r.rooms && r.rooms.join) || {};
+    // The very first look only marks the starting point
+    for (const room of saved.since ? Object.keys(joined) : []) {
+      for (const event of (joined[room].timeline && joined[room].timeline.events) || []) {
+        if (event.sender === session.user || !Object.keys(event.content || {}).length) continue;
+        if (event.origin_server_ts > oldest) waiting.push({ room, event });
+      }
+    }
+    const ready = (saved.ready || []).filter((x) => x.ts > oldest && got.indexOf(x.id) < 0);
+    const locked = [];
+    for (const { room, event } of waiting) {
+      const clear = await open(room, event);
+      if (!clear) {
+        // Its key may reach the backup later
+        if (!(event.content["m.relates_to"] || {}).rel_type) locked.push({ room, event });
+        continue;
+      }
+      const item = describe(room, event, clear);
+      // Stickers and videos don't deserve a buzz
+      if (!item || !item.photo || (clear.content || {}).msgtype !== "m.image") continue;
+      const all = await memberNames(room);
+      const name = await newsRoomName(room);
+      const who = cleanName(all[event.sender]);
+      ready.push({ id: item.id, room, name: name || who, who: who === name ? "" : who, ts: event.origin_server_ts });
+    }
+    if (!session) return [];
+    session.news = { filter: saved.filter, since: r.next_batch, locked: locked.slice(-20), ready: ready.slice(-10), latest: ready.length ? ready[ready.length - 1] : saved.latest };
+    store.save(session);
+    return session.news.ready;
+  }
+
+  const roomNames = {};
+  async function newsRoomName(id) {
+    if (!roomNames[id]) {
+      const named = await api("GET", "/_matrix/client/v3/rooms/" + legal(id) + "/state/m.room.name").catch(() => ({}));
+      roomNames[id] = await chatName({ id, name: named.name });
+    }
+    return roomNames[id];
+  }
+
   /* ---------- Messages ---------- */
   const LABELS = {
     "m.image": "[תמונה]",
@@ -392,6 +474,8 @@ export function createClient(store) {
     logout,
     chats,
     messages,
+    news,
+    latest: () => (session && session.news && session.news.latest) || null,
     photo,
     signedIn: () => !!session,
     ready: () => !!(session && session.key),
