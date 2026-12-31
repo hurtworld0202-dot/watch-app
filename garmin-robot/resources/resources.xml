@@ -29,7 +29,7 @@
 <string id="WorkStart">תחילת עבודה</string>
 <string id="WorkEnd">סוף עבודה</string>
 <string id="Pet">חתול</string><string id="Pet0">עם חתול</string><string id="Pet1">בלי</string></strings>
-<drawables><bitmap id="LauncherIcon" filename="icon.png"/><bitmap id="Day0" filename="day0.png"/><bitmap id="Day1" filename="day1.png"/><bitmap id="Day2" filename="day2.png"/><bitmap id="Day3" filename="day3.png"/><bitmap id="Day4" filename="day4.png"/><bitmap id="Day5" filename="day5.png"/><bitmap id="Day6" filename="day6.png"/><bitmap id="Steps" filename="steps.png"/></drawables>
+<drawables><bitmap id="LauncherIcon" filename="icon.png"/><bitmap id="Day0" packingFormat="png" dithering="none" filename="day0.png"/><bitmap id="Day1" packingFormat="png" dithering="none" filename="day1.png"/><bitmap id="Day2" packingFormat="png" dithering="none" filename="day2.png"/><bitmap id="Day3" packingFormat="png" dithering="none" filename="day3.png"/><bitmap id="Day4" packingFormat="png" dithering="none" filename="day4.png"/><bitmap id="Day5" packingFormat="png" dithering="none" filename="day5.png"/><bitmap id="Day6" packingFormat="png" dithering="none" filename="day6.png"/><bitmap id="Steps" packingFormat="png" dithering="none" filename="steps.png"/></drawables>
 <properties>
 <property id="Color" type="number">0</property>
 <property id="Eyes" type="number">0</property>
