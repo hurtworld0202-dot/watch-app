@@ -1,0 +1,7 @@
+<animations>
+<animation id="idle" filename="mm/idle.mmm"/>
+<animation id="wave" filename="mm/wave.mmm"/>
+<animation id="laugh" filename="mm/laugh.mmm"/>
+<animation id="doze" filename="mm/doze.mmm"/>
+<animation id="sleep" filename="mm/sleep.mmm"/>
+</animations>

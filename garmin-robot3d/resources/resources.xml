@@ -1,0 +1,4 @@
+<resources>
+<strings><string id="AppName">ניצוץ מציאותי</string></strings>
+<drawables><bitmap id="LauncherIcon" filename="icon.png"/><bitmap id="Day0" packingFormat="png" dithering="none" filename="day0.png"/><bitmap id="Day1" packingFormat="png" dithering="none" filename="day1.png"/><bitmap id="Day2" packingFormat="png" dithering="none" filename="day2.png"/><bitmap id="Day3" packingFormat="png" dithering="none" filename="day3.png"/><bitmap id="Day4" packingFormat="png" dithering="none" filename="day4.png"/><bitmap id="Day5" packingFormat="png" dithering="none" filename="day5.png"/><bitmap id="Day6" packingFormat="png" dithering="none" filename="day6.png"/><bitmap id="Steps" packingFormat="png" dithering="none" filename="steps.png"/></drawables>
+</resources>
