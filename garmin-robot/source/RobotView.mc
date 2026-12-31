@@ -40,6 +40,11 @@ class RobotView extends WatchUi.WatchFace {
     private var _headPic;
     private var _headKey = "";
     private var _catPic;
+    private var _eyePic;
+    private var _footPic;
+    private var _bikePic;
+    private var _cloudPic;
+    private var _cloudKey = 0;
     private var _dayPic;
     private var _dayNo = -1;
     private var _stepPic;
@@ -101,6 +106,7 @@ class RobotView extends WatchUi.WatchFace {
         _ws = num("WorkStart", 23, 8);
         _we = num("WorkEnd", 23, 16);
         _skyKey = ""; _backKey = ""; _bodyKey = ""; _headKey = "";
+        _eyePic = null; _footPic = null;
     }
 
     function onLayout(dc) {
@@ -316,6 +322,26 @@ class RobotView extends WatchUi.WatchFace {
         _dc = screen;
         _dc.drawBitmap(0, 0, _back);
     }
+    // פותח תמונה לציור ומחזיר את המצב הקודם, כדי לחזור אליו ב-close
+    private function open(pic, x, y) {
+        var keep = [_dc, _ox, _oy, _a, _z];
+        _dc = pic.getDc();
+        clearPic(_dc);
+        axes(x, y, 0.0, 1.0);
+        return keep;
+    }
+    private function close(keep) {
+        _dc = keep[0];
+        axes(keep[1], keep[2], keep[3], keep[4]);
+    }
+    // קו בלי קצוות עגולים, זול יותר
+    private function stick(x1, y1, x2, y2, w, c) {
+        var a = p(x1, y1);
+        var b = p(x2, y2);
+        color(c);
+        _dc.setPenWidth(max1(w * _z * _k));
+        _dc.drawLine(a[0], a[1], b[0], b[1]);
+    }
     // מצייר תמונה מוכנה בתוך מערכת הצירים הנוכחית. x,y הם הפינה שלה
     private function stamp(pic, x, y) {
         if (_a > -0.001 && _a < 0.001 && _z == 1.0) {
@@ -456,6 +482,10 @@ class RobotView extends WatchUi.WatchFace {
         var g = night ? [0x1F2D55, 0x1B2A4D, 0x111C36] : (dusk ? [0x8A5474, 0x7A4664, 0x4D2F4C] : [0x86B58C, 0x58A56B, 0x2F7A4D]);
         hill(285, 22, 0, g[0]);
         hill(322, 13, 1, g[1]);
+        for (var i = 0; i < 4; i++) {
+            var tx = i * 128 + 24;
+            poly([[tx - 13, 354], [tx + 13, 354], [tx, 290 - (i % 3) * 12]], night ? 0x0F2030 : (dusk ? 0x3A2540 : 0x256B43));
+        }
         hill(354, 6, 3, g[2]);
     }
     // רק מה שזז: עננים, עצים וקווי דרך
@@ -464,21 +494,22 @@ class RobotView extends WatchUi.WatchFace {
         var night = h < 5.5 || h >= 19;
         var dusk = !night && (h < 7.5 || h >= 16.5);
         var cc = night ? 0x33437A : (_wet > 0 ? 0x8FA1AA : 0xF4FAFB);
-        for (var c = 0; c < 2; c++) {
-            var x = wrap(c * 310 + 40 + _t * 7 - _scroll * 0.2, 620) - 80;
-            box(x - 40, 180 + c * 35, 86, 22, 11, cc);
-            circle(x - 12, 180 + c * 35, 16, cc);
-            circle(x + 14, 178 + c * 35, 20, cc);
+        if (_cloudPic == null || _cloudKey != cc) {
+            _cloudKey = cc;
+            if (_cloudPic == null) { _cloudPic = buffer(90, 50, true); }
+            var keep = open(_cloudPic, 42, 24);
+            box(-40, 0, 86, 22, 11, cc);
+            circle(-12, 0, 16, cc);
+            circle(14, -2, 20, cc);
+            close(keep);
         }
-        var tc = night ? 0x0F2030 : (dusk ? 0x3A2540 : 0x256B43);
-        for (var i = 0; i < 4; i++) {
-            var tx = wrap(i * 150 + 30 - _scroll * 0.6, 600) - 70;
-            poly([[tx - 13, 352], [tx + 13, 352], [tx, 290 - (i % 3) * 12]], tc);
+        for (var c = 0; c < 2; c++) {
+            stamp(_cloudPic, wrap(c * 310 + 40 + _t * 7 - _scroll * 0.2, 620) - 122, 156 + c * 35);
         }
         if (_act == A_BIKE || _running) {
             for (var j = 0; j < 5; j++) {
                 var dx = wrap(j * 110 - _scroll, 550) - 50;
-                line(dx, 390, dx + 34, 390, 3, night ? 0x2C4170 : (dusk ? 0x7A5476 : 0x5BAF72));
+                stick(dx, 390, dx + 34, 390, 3, night ? 0x2C4170 : (dusk ? 0x7A5476 : 0x5BAF72));
             }
         }
     }
@@ -670,8 +701,14 @@ class RobotView extends WatchUi.WatchFace {
     }
     private function leg(x, f, u, hip) {
         var fy = -14 - u;
-        line(x, -50 + hip, x + f, fy, 12, METAL);
-        box(x + f - 18, fy - 2, 36, 16, 7, _shade);
+        if (_footPic == null) {
+            _footPic = buffer(38, 18, true);
+            var keep = open(_footPic, 1, 1);
+            box(0, 0, 36, 16, 7, _shade);
+            close(keep);
+        }
+        stick(x, -50 + hip, x + f, fy + 3, 12, METAL);
+        stamp(_footPic, x + f - 19, fy - 3);
     }
     private function arm(sd, up, fore, tool) {
         var ra = up * PI / 180;
@@ -681,8 +718,9 @@ class RobotView extends WatchUi.WatchFace {
         var hx = ex + sd * Math.sin(rb) * 31;
         var hy = ey + Math.cos(rb) * 31;
         if (tool) { box(hx - 2, hy - 52, 5, 32, 1, 0xDFE6E8); box(hx - 6, hy - 24, 12, 26, 4, 0xFFD23A); }
-        line(sd * 50, -88, ex, ey, 12, METAL);
-        line(ex, ey, hx, hy, 12, METAL);
+        stick(sd * 46, -88, ex, ey, 12, METAL);
+        circle(ex, ey, 6, METAL);
+        stick(ex, ey, hx, hy, 12, METAL);
         circle(hx, hy, 11, _shade);
         if (sd > 0) { _hx = hx; _hy = hy; } else { _lx = hx; _ly = hy; }
     }
@@ -764,8 +802,8 @@ class RobotView extends WatchUi.WatchFace {
         }
         axes(352, 374 - hop, 0.0, 1.0);
         var w = sin(_t * (sl ? 1 : 3)) * (sl ? 4 : 11);
-        line(15, -8, 31, -14, 6, d);
-        line(31, -14, 34 + w, -38, 6, d);
+        stick(13, -8, 31, -12, 6, d);
+        stick(30, -10, 34 + w, -38, 6, d);
         stamp(_catPic[0], -22, -32);
         axes(343, 374 - hop + (sl ? 8 : sin(_t * 2) * 1.5), 0.0, 1.0);
         stamp(_catPic[1], -24, -63);
@@ -786,9 +824,14 @@ class RobotView extends WatchUi.WatchFace {
             else if (eye == 2) { line(x - 9, -44, x, -54, 5, _sEye); line(x, -54, x + 9, -44, 5, _sEye); }
             else if (eye == 3) { box(x - 9, -50, 18, 9, 4, _sEye); }
             else {
-                var h = eye == 4 ? 27 : 22;
-                box(x - 9, -48 - h / 2, 18, h, 9, _sEye);
-                circle(x + 3, -53, 3, 0xFFFFFF);
+                if (_eyePic == null) {
+                    _eyePic = buffer(20, 24, true);
+                    var keep = open(_eyePic, 1, 1);
+                    box(0, 0, 18, 22, 9, _sEye);
+                    circle(12, 6, 3, 0xFFFFFF);
+                    close(keep);
+                }
+                stamp(_eyePic, x - 10, -60);
             }
         }
         if (mouth == 1) { poly([[look - 11, -33], [look + 11, -33], [look + 6, -24], [look - 6, -24]], _sEye); }
@@ -811,20 +854,28 @@ class RobotView extends WatchUi.WatchFace {
         }
     }
     private function drawBike() {
-        for (var x = -88; x <= 92; x += 180) {
-            circle(x, -29, 37, 0x1B1F21);
-            circle(x, -29, 28, 0x4D565A);
-            for (var i = 0; i < 3; i++) {
-                var w = _scroll * 0.03 + i * PI / 3;
-                line(x - Math.cos(w) * 27, -29 - Math.sin(w) * 27, x + Math.cos(w) * 27, -29 + Math.sin(w) * 27, 2, 0xCFD8DC);
+        if (_bikePic == null) {
+            _bikePic = buffer(272, 158, true);
+            var keep = open(_bikePic, 128, 148);
+            for (var x = -88; x <= 92; x += 180) {
+                circle(x, -29, 37, 0x1B1F21);
+                circle(x, -29, 28, 0x4D565A);
+            }
+            line(-88, -29, 0, -44, 8, 0x8B969B);
+            line(92, -29, 66, -129, 8, 0xD9B44A);
+            box(-26, -71, 52, 34, 8, METAL);
+            poly([[-122, -103], [-40, -99], [30, -109], [66, -121], [58, -83], [10, -71], [-60, -85]], 0xE02B2B);
+            poly([[68, -77], [138, -73], [128, -65], [72, -67]], 0xFFFFFF);
+            poly([[62, -133], [86, -127], [82, -99], [66, -101]], 0xFFFFFF);
+            line(66, -129, 54, -142, 6, 0x22282B);
+            close(keep);
+        }
+        stamp(_bikePic, -128, -148);
+        for (var wx = -88; wx <= 92; wx += 180) {
+            for (var i = 0; i < 2; i++) {
+                var w = _scroll * 0.03 + i * PI / 2;
+                stick(wx - Math.cos(w) * 27, -29 - Math.sin(w) * 27, wx + Math.cos(w) * 27, -29 + Math.sin(w) * 27, 2, 0xCFD8DC);
             }
         }
-        line(-88, -29, 0, -44, 8, 0x8B969B);
-        line(92, -29, 66, -129, 8, 0xD9B44A);
-        box(-26, -71, 52, 34, 8, METAL);
-        poly([[-122, -103], [-40, -99], [30, -109], [66, -121], [58, -83], [10, -71], [-60, -85]], 0xE02B2B);
-        poly([[68, -77], [138, -73], [128, -65], [72, -67]], 0xFFFFFF);
-        poly([[62, -133], [86, -127], [82, -99], [66, -101]], 0xFFFFFF);
-        line(66, -129, 54, -145, 6, 0x22282B);
     }
 }
