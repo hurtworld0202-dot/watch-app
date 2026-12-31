@@ -20,5 +20,5 @@ simulator > /tmp/sim.txt 2>&1 & sleep 8
 echo "== run"
 timeout 90 monkeydo /tmp/demo.prg venu445mm > $O/run.txt 2>&1 &
 sleep 6
-for i in $(seq 1 42); do import -window root $O/s$(printf %02d $i).png; sleep 1.1; done
+for i in $(seq 1 60); do import -window root $O/s$(printf %02d $i).png; sleep 1.1; done
 sleep 1; cat $O/run.txt; tail -5 /tmp/sim.txt

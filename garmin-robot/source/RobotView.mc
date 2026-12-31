@@ -223,9 +223,10 @@ class RobotView extends WatchUi.WatchFace {
             return;
         }
         poly([[x + r, y], [x + w - r, y], [x + w, y + r], [x + w, y + h - r], [x + w - r, y + h], [x + r, y + h], [x, y + h - r], [x, y + r]], c);
-        if (r >= 4) {
-            circle(x + r, y + r, r, c); circle(x + w - r, y + r, r, c);
-            circle(x + r, y + h - r, r, c); circle(x + w - r, y + h - r, r, c);
+        if (r >= 10) {
+            var q2 = r - 1.0;
+            circle(x + r, y + r, q2, c); circle(x + w - r, y + r, q2, c);
+            circle(x + r, y + h - r, q2, c); circle(x + w - r, y + h - r, q2, c);
         }
     }
 
