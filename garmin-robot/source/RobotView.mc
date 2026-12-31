@@ -13,7 +13,7 @@ import Toybox.WatchUi;
 // מצבים
 enum { M_DAY, M_WORK, M_SLEEP, M_GOAL, M_RUN, M_LOW, M_CHARGE }
 // סצנות
-enum { A_NONE, A_WAVE, A_DROP, A_RUNIN, A_POP, A_FLIP, A_DANCE, A_BIKE, A_LAUGH }
+enum { A_NONE, A_WAVE, A_DROP, A_RUNIN, A_POP, A_FLIP, A_DANCE, A_BIKE, A_LAUGH, A_COFFEE, A_GUITAR, A_JET, A_LIFT, A_LOVE }
 
 class RobotView extends WatchUi.WatchFace {
     const PI = 3.14159;
@@ -24,8 +24,17 @@ class RobotView extends WatchUi.WatchFace {
     const BODY = [0xFF7A33, 0xFFC928, 0xF0453F, 0x3D8BFF, 0x43C46B, 0xFF7FB0, 0xEEF2F3];
     const SHADE = [0xC9521A, 0xC78F00, 0xA81F24, 0x1F59B8, 0x1F8444, 0xC9487C, 0xA9B5BA];
     const EYES = [0x7FF5E0, 0xC6FF5E, 0xFFCF4D, 0x8FD0FF, 0xFF9FC4, 0xFFFFFF];
-    const DAYS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"];
-    const DUR = [2.5, 2.6, 1.8, 2.4, 1.4, 1.6, 5.0, 7.0, 2.2];
+    const DUR = [2.5, 2.6, 1.8, 2.4, 1.4, 1.6, 5.0, 7.0, 2.2, 5.2, 5.0, 5.0, 5.0, 3.0];
+    const DEMO = false;           // הבנייה מדליקה את זה כדי לצלם את כל הסצנות
+    private var _demo = 0;
+    private var _dayPic;
+    private var _dayNo = -1;
+    private var _stepPic;
+    private var _pet = 0;
+    private var _hx = 0.0;
+    private var _hy = 0.0;
+    private var _lx = 0.0;
+    private var _ly = 0.0;
 
     private var _dc;
     private var _k = 1.0;         // יחס גודל מסך (454 = 1)
@@ -74,6 +83,7 @@ class RobotView extends WatchUi.WatchFace {
         _sEye = EYES[num("Eyes", EYES.size() - 1, 0)];
         _scene = num("Scene", 2, 0);
         _hat = num("Hat", 4, 0);
+        _pet = num("Pet", 1, 0);
         _ws = num("WorkStart", 23, 8);
         _we = num("WorkEnd", 23, 16);
     }
@@ -83,6 +93,7 @@ class RobotView extends WatchUi.WatchFace {
         if (Graphics has :getVectorFont) {
             _font = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"], :size => (92 * _k).toNumber()});
         }
+        _stepPic = WatchUi.loadResource(Rez.Drawables.Steps);
         if (_font == null) { _font = Graphics.FONT_NUMBER_MILD; }
     }
 
@@ -100,7 +111,7 @@ class RobotView extends WatchUi.WatchFace {
     function onHide() { stop(); }
     function onExitSleep() {
         _awake = true;
-        var pickOne = [A_WAVE, A_DROP, A_RUNIN, A_POP, A_FLIP, A_BIKE, A_DANCE];
+        var pickOne = [A_WAVE, A_DROP, A_RUNIN, A_POP, A_FLIP, A_BIKE, A_DANCE, A_COFFEE, A_GUITAR, A_JET, A_LIFT];
         var n = pickOne[rnd(pickOne.size())];
         if (n == _last) { n = pickOne[rnd(pickOne.size())]; }
         play(n);
@@ -113,11 +124,25 @@ class RobotView extends WatchUi.WatchFace {
         stop();
         WatchUi.requestUpdate();
     }
+    // לחיצה ארוכה: לבבות
+    function pet() {
+        play(A_LOVE);
+        WatchUi.requestUpdate();
+    }
     function tick() as Void {
         _t += STEP;
         _at += STEP;
+        if (DEMO) {
+            if (_at >= 2.6) {
+                _demo++;
+                play(_demo < 14 ? _demo : A_NONE);
+                if (_demo == 20) { _awake = false; }
+            }
+            WatchUi.requestUpdate();
+            return;
+        }
         if (_at >= DUR[_act]) {
-            if (_act == A_NONE) { play([A_WAVE, A_LAUGH, A_FLIP, A_DANCE][rnd(4)]); }
+            if (_act == A_NONE) { play([A_WAVE, A_LAUGH, A_FLIP, A_DANCE, A_COFFEE, A_GUITAR][rnd(6)]); }
             else { play(A_NONE); }
         }
         WatchUi.requestUpdate();
@@ -150,6 +175,7 @@ class RobotView extends WatchUi.WatchFace {
         }
     }
     private function mode(h) {
+        if (DEMO) { return _demo < 14 ? M_DAY : [M_WORK, M_SLEEP, M_GOAL, M_RUN, M_LOW, M_CHARGE, M_DAY][(_demo - 14) % 7]; }
         if (System.getSystemStats().charging) { return M_CHARGE; }
         if (_batt <= 15) { return M_LOW; }
         if (h >= 23 || h < 6) { return M_SLEEP; }
@@ -216,6 +242,7 @@ class RobotView extends WatchUi.WatchFace {
         _scroll = _act == A_BIKE ? _scroll + 30 : (m == M_RUN ? _scroll + 13 : _scroll);
         axes(0, 0, 0.0, 1.0);
         drawWorld(h);
+        if (_pet == 0 && _act != A_BIKE) { drawCat(m); }
         drawRobot(m);
         axes(0, 0, 0.0, 1.0);
         if (_scene == 0) { drawWet(); }
@@ -233,9 +260,24 @@ class RobotView extends WatchUi.WatchFace {
         text(229, 102, _font, s, 0x20303A);
         text(227, 100, _font, s, 0xFFFFFF);
         var d = Time.Gregorian.info(Time.now(), Time.FORMAT_SHORT);
-        text(192, 44, Graphics.FONT_XTINY, DAYS[d.day_of_week - 1], 0xFFFFFF);
-        text(242, 44, Graphics.FONT_XTINY, d.day + "." + d.month, 0xFFFFFF);
-        text(227, 410, Graphics.FONT_XTINY, _steps.toString(), 0xFFFFFF);
+        if (_dayNo != d.day_of_week) {
+            _dayNo = d.day_of_week;
+            _dayPic = WatchUi.loadResource([Rez.Drawables.Day0, Rez.Drawables.Day1, Rez.Drawables.Day2, Rez.Drawables.Day3,
+                Rez.Drawables.Day4, Rez.Drawables.Day5, Rez.Drawables.Day6][_dayNo - 1]);
+        }
+        label(44, d.day + "." + d.month, _dayPic, false);
+        label(410, _steps.toString(), _stepPic, true);
+    }
+    // מילה בעברית (תמונה) ולידה מספר, ממורכזים יחד
+    private function label(y, num, pic, numRight) {
+        var f = Graphics.FONT_XTINY;
+        var nw = _dc.getTextWidthInPixels(num, f);
+        var gap = (9 * _k).toNumber();
+        var x = (_dc.getWidth() - nw - gap - pic.getWidth()) / 2;
+        var yy = (y * _k).toNumber();
+        color(0xFFFFFF);
+        _dc.drawText(numRight ? x + pic.getWidth() + gap : x, yy, f, num, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        _dc.drawBitmap(numRight ? x : x + nw + gap, yy - pic.getHeight() / 2 - 1, pic);
     }
     private function drawRings() {
         var c = (227 * _k).toNumber();
@@ -302,7 +344,7 @@ class RobotView extends WatchUi.WatchFace {
         else if (dusk) { top = 0x5A3A78; bot = 0xFF9D6B; }
         else if (_wet > 0) { top = 0x6E8794; bot = 0xC2D0D4; }
         else { top = 0x2F9FD8; bot = 0xBFE9F2; }
-        for (var i = 0; i < 12; i++) { box(0, i * 30, 454, 31, 0, mix(top, bot, i / 11.0)); }
+        for (var i = 0; i < 36; i++) { box(0, i * 10, 454, 11, 0, mix(top, bot, i / 35.0)); }
         if (_scene == 1) {
             box(0, 352, 454, 102, 0, night ? 0x3A332C : 0x8A7A66);
             box(16, 170, 104, 128, 8, 0xE9EEF0);
@@ -371,6 +413,7 @@ class RobotView extends WatchUi.WatchFace {
         var mouth = 0;  // 0 חיוך, 1 חיוך גדול, 2 או, 3 עצוב
         var look = sin(_t * 0.8) * 6;
         var tool = false;
+        var prop = 0;   // 1 קפה, 2 גיטרה, 3 סילון, 4 משקולת, 5 לבבות
         if (_t - Math.floor(_t / 3.7) * 3.7 < 0.15) { eye = 1; }
 
         if (m == M_LOW) { a = 14.0; c = 14.0; hr = 0.12; hip = 6.0; eye = 3; mouth = 3; }
@@ -415,6 +458,24 @@ class RobotView extends WatchUi.WatchFace {
                 eye = 2; mouth = 1; tool = false;
             }
             else if (_act == A_LAUGH) { y = -abs(sin(q * 13)) * 5; a = 52.0; c = 52.0; b = -50.0; d = -50.0; eye = 2; mouth = 1; tool = false; }
+            else if (_act == A_COFFEE) {
+                var sip = (q > 1.3 && q < 2.8) || q > 3.9;
+                c = sip ? 58.0 : 46.0; d = sip ? 212.0 : 140.0; eye = sip ? 1 : eye; mouth = sip ? 2 : 0; prop = 1; tool = false;
+            }
+            else if (_act == A_GUITAR) {
+                a = 62.0; b = 100 + sin(q * 2) * 8; c = 30.0; d = -62 + sin(q * 14) * 13;
+                hr = sin(q * 7) * 0.12; y = -abs(sin(q * 7)) * 5; eye = 2; mouth = 1; prop = 2; tool = false;
+            }
+            else if (_act == A_JET) {
+                var g = q < 1 ? q : (q > 4 ? 5 - q : 1.0);
+                y = -58 * pos(g) - sin(q * 3) * 6 * pos(g); x = sin(q * 1.3) * 50; rot = sin(q * 1.7) * 0.12;
+                a = 74.0; c = 74.0; b = 40.0; d = 40.0; mouth = 1; prop = 3; tool = false;
+            }
+            else if (_act == A_LIFT) {
+                var l = (sin(q * 2.6) + 1) / 2;
+                a = 70 + l * 85; c = a; b = 175.0; d = 175.0; hip = (1 - l) * 12; eye = l > 0.5 ? 3 : 1; mouth = l > 0.5 ? 3 : 2; prop = 4; tool = false;
+            }
+            else if (_act == A_LOVE) { hr = sin(q * 5) * 0.1; a = 20.0; c = 20.0; eye = 2; mouth = 1; prop = 5; tool = false; }
             else if (_act == A_BIKE) {
                 bike = true; tool = false; z = 0.74;
                 y = -34 - abs(sin(q * 9)) * 4;
@@ -436,6 +497,13 @@ class RobotView extends WatchUi.WatchFace {
             var seat = p(-14, -34);
             axes(seat[0] / _k, seat[1] / _k, rot, z);
         }
+        if (prop == 3) {
+            for (var jx = -58; jx <= 30; jx += 88) {
+                box(jx, -112, 28, 66, 10, 0x8B969B);
+                circle(jx + 14, -36, 9 + 3 * sin(_t * 31), 0xFFD23A);
+                circle(jx + 14, -20, 6 + 3 * sin(_t * 23), 0xFF7A33);
+            }
+        }
         // רגליים
         leg(-24, fl, ul, hip);
         leg(24, fr, ur, hip);
@@ -443,7 +511,7 @@ class RobotView extends WatchUi.WatchFace {
         axes(o[0] / _k, o[1] / _k, rot, z);
         // זרועות
         arm(-1, a, b, false);
-        arm(1, c, d, tool);
+        if (prop == 0 || prop == 3 || prop == 5) { arm(1, c, d, tool); }
         // גוף
         box(-50, -108, 100, 72, 20, _shade);
         box(-50, -108, 88, 72, 20, _color);
@@ -455,6 +523,7 @@ class RobotView extends WatchUi.WatchFace {
         var n = p(0, -108);
         axes(n[0] / _k, n[1] / _k, rot + hr, z);
         drawHead(m, eye, mouth, look, bike);
+        if (prop > 0) { axes(o[0] / _k, o[1] / _k, rot, z); drawProp(prop, c, d); }
         if (m == M_SLEEP) {
             axes(0, 0, 0.0, 1.0);
             for (var i = 0; i < 3; i++) {
@@ -484,6 +553,83 @@ class RobotView extends WatchUi.WatchFace {
         line(sd * 50, -88, ex, ey, 12, METAL);
         line(ex, ey, hx, hy, 12, METAL);
         circle(hx, hy, 11, _shade);
+        if (sd > 0) { _hx = hx; _hy = hy; } else { _lx = hx; _ly = hy; }
+    }
+    private function heart(x, y, s, c) {
+        circle(x - s * 0.5, y, s * 0.6, c);
+        circle(x + s * 0.5, y, s * 0.6, c);
+        poly([[x - s * 1.05, y + s * 0.25], [x + s * 1.05, y + s * 0.25], [x, y + s * 1.45]], c);
+    }
+    private function drawProp(prop, c, d) {
+        if (prop == 1) {
+            arm(1, c, d, false);
+            box(_hx + 16, _hy - 13, 18, 17, 6, 0xFFFFFF);
+            box(_hx - 4, _hy - 20, 28, 30, 5, 0xFFFFFF);
+            box(_hx - 1, _hy - 18, 22, 5, 2, 0x6B3F1F);
+            circle(_hx, _hy, 9, _shade);
+        } else if (prop == 2) {
+            var o = p(20, -62);
+            var ax = [_ox, _oy, _a, _z];
+            axes(o[0] / _k, o[1] / _k, _a + 0.42, _z);
+            box(-116, -6, 96, 11, 3, 0x5A351C);
+            box(-134, -10, 22, 19, 4, 0x2E1A0D);
+            circle(-4, 0, 29, 0xB5442C);
+            circle(28, 0, 35, 0xB5442C);
+            circle(9, 0, 11, 0x2E1A0D);
+            line(-116, -2, 40, -2, 1, 0xE8D8C0);
+            line(-116, 2, 40, 2, 1, 0xE8D8C0);
+            axes(ax[0], ax[1], ax[2], ax[3]);
+            circle(_lx, _ly, 11, _shade);
+            arm(1, c, d, false);
+            axes(0, 0, 0.0, 1.0);
+            for (var i = 0; i < 3; i++) {
+                var f = wrap(_t * 0.5 + i / 3.0, 1);
+                var nx = 105 + i * 115 + sin(_t * 3 + i) * 8;
+                var ny = 300 - f * 120;
+                var nc = [0xFFFFFF, 0xFFD23A, 0xFF9FC4][i];
+                circle(nx, ny, 6, nc);
+                line(nx + 5, ny, nx + 5, ny - 20, 3, nc);
+                line(nx + 5, ny - 20, nx + 13, ny - 15, 3, nc);
+            }
+        } else if (prop == 4) {
+            arm(1, c, d, false);
+            line(_lx - 26, _ly, _hx + 26, _hy, 6, 0xCFD8DC);
+            for (var s = -1; s <= 1; s += 2) {
+                var bx = s < 0 ? _lx : _hx;
+                box(bx + s * 20 - 6, _hy - 27, 12, 54, 4, 0x22282B);
+                box(bx + s * 33 - 5, _hy - 19, 10, 38, 4, 0xE02B2B);
+            }
+        } else if (prop == 5) {
+            axes(0, 0, 0.0, 1.0);
+            for (var j = 0; j < 6; j++) {
+                var g = wrap(_t * 0.55 + j / 6.0, 1);
+                heart(110 + (j * 97) % 240 + sin(_t * 3 + j) * 8, 290 - g * 140, 8 + (j % 3) * 3, [0xFF5D7A, 0xFF9FC4, 0xFF3D5E][j % 3]);
+            }
+        }
+    }
+    private function drawCat(m) {
+        var c = 0x8B9FB0; var d = 0x5D7080;
+        var sl = m == M_SLEEP || m == M_LOW;
+        var hop = _act == A_LOVE || _act == A_DROP ? abs(sin(_at * 8)) * 14 * pos(1 - _at / 2) : 0.0;
+        color(0x1A2A24);
+        _dc.fillEllipse((352 * _k).toNumber(), (377 * _k).toNumber(), (27 * _k).toNumber(), (5 * _k).toNumber());
+        axes(352, 374 - hop, 0.0, 1.0);
+        var w = sin(_t * (sl ? 1 : 3)) * (sl ? 4 : 11);
+        line(15, -8, 31, -14, 6, d);
+        line(31, -14, 34 + w, -38, 6, d);
+        box(-19, -28, 39, 28, 12, c);
+        var y = sl ? 8 : sin(_t * 2) * 1.5;
+        axes(343, 374 - hop + y, 0.0, 1.0);
+        poly([[-20, -44], [-17, -63], [-5, -51]], d);
+        poly([[14, -44], [11, -63], [-1, -51]], d);
+        box(-22, -54, 39, 30, 11, c);
+        box(-17, -48, 29, 17, 7, DARK);
+        for (var x = -10; x <= 5; x += 15) {
+            if (sl || wrap(_t, 4.3) < 0.15) { line(x - 3, -39, x + 3, -39, 2, 0xFFD23A); } else { circle(x, -40, 3.4, 0xFFD23A); }
+        }
+        axes(352, 374 - hop, 0.0, 1.0);
+        box(-15, -7, 12, 8, 4, d);
+        box(3, -7, 12, 8, 4, d);
     }
     private function drawHead(m, eye, mouth, look, bike) {
         var hat = _hat;

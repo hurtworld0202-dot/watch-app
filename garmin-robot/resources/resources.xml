@@ -28,8 +28,8 @@
 <string id="Hat4">כתר</string>
 <string id="WorkStart">תחילת עבודה</string>
 <string id="WorkEnd">סוף עבודה</string>
-</strings>
-<drawables><bitmap id="LauncherIcon" filename="icon.png"/></drawables>
+<string id="Pet">חתול</string><string id="Pet0">עם חתול</string><string id="Pet1">בלי</string></strings>
+<drawables><bitmap id="LauncherIcon" filename="icon.png"/><bitmap id="Day0" filename="day0.png"/><bitmap id="Day1" filename="day1.png"/><bitmap id="Day2" filename="day2.png"/><bitmap id="Day3" filename="day3.png"/><bitmap id="Day4" filename="day4.png"/><bitmap id="Day5" filename="day5.png"/><bitmap id="Day6" filename="day6.png"/><bitmap id="Steps" filename="steps.png"/></drawables>
 <properties>
 <property id="Color" type="number">0</property>
 <property id="Eyes" type="number">0</property>
@@ -37,7 +37,7 @@
 <property id="Hat" type="number">0</property>
 <property id="WorkStart" type="number">8</property>
 <property id="WorkEnd" type="number">16</property>
-</properties>
+<property id="Pet" type="number">0</property></properties>
 <settings>
 <setting propertyKey="@Properties.Color" title="@Strings.Color"><settingConfig type="list"><listEntry value="0">@Strings.Color0</listEntry><listEntry value="1">@Strings.Color1</listEntry><listEntry value="2">@Strings.Color2</listEntry><listEntry value="3">@Strings.Color3</listEntry><listEntry value="4">@Strings.Color4</listEntry><listEntry value="5">@Strings.Color5</listEntry><listEntry value="6">@Strings.Color6</listEntry></settingConfig></setting>
 <setting propertyKey="@Properties.Eyes" title="@Strings.Eyes"><settingConfig type="list"><listEntry value="0">@Strings.Eyes0</listEntry><listEntry value="1">@Strings.Eyes1</listEntry><listEntry value="2">@Strings.Eyes2</listEntry><listEntry value="3">@Strings.Eyes3</listEntry><listEntry value="4">@Strings.Eyes4</listEntry><listEntry value="5">@Strings.Eyes5</listEntry></settingConfig></setting>
@@ -45,5 +45,5 @@
 <setting propertyKey="@Properties.Hat" title="@Strings.Hat"><settingConfig type="list"><listEntry value="0">@Strings.Hat0</listEntry><listEntry value="1">@Strings.Hat1</listEntry><listEntry value="2">@Strings.Hat2</listEntry><listEntry value="3">@Strings.Hat3</listEntry><listEntry value="4">@Strings.Hat4</listEntry></settingConfig></setting>
 <setting propertyKey="@Properties.WorkStart" title="@Strings.WorkStart"><settingConfig type="numeric" min="0" max="23"/></setting>
 <setting propertyKey="@Properties.WorkEnd" title="@Strings.WorkEnd"><settingConfig type="numeric" min="0" max="23"/></setting>
-</settings>
+<setting propertyKey="@Properties.Pet" title="@Strings.Pet"><settingConfig type="list"><listEntry value="0">@Strings.Pet0</listEntry><listEntry value="1">@Strings.Pet1</listEntry></settingConfig></setting></settings>
 </resources>
