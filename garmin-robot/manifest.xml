@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <iq:manifest version="3" xmlns:iq="http://www.garmin.com/xml/connectiq">
-  <iq:application id="ece725ad28da43b9b5ddf683b24e2d72" type="watchface" name="@Strings.AppName" entry="RobotApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="4.2.0" version="1.0.0">
+  <iq:application id="41e097fd2e2149969a2ee75bfbb929ad" type="watchface" name="@Strings.AppName" entry="RobotApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="4.2.0" version="1.1.0">
     <iq:products><iq:product id="venu445mm"/><iq:product id="venu441mm"/></iq:products>
     <iq:permissions/>
     <iq:languages><iq:language>eng</iq:language></iq:languages>
