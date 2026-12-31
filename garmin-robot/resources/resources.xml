@@ -1,0 +1,49 @@
+<resources>
+<strings>
+<string id="AppName">ניצוץ הרובוט</string>
+<string id="Color">צבע</string>
+<string id="Color0">כתום</string>
+<string id="Color1">צהוב</string>
+<string id="Color2">אדום</string>
+<string id="Color3">כחול</string>
+<string id="Color4">ירוק</string>
+<string id="Color5">ורוד</string>
+<string id="Color6">לבן</string>
+<string id="Eyes">צבע עיניים</string>
+<string id="Eyes0">טורקיז</string>
+<string id="Eyes1">ליים</string>
+<string id="Eyes2">ענבר</string>
+<string id="Eyes3">תכלת</string>
+<string id="Eyes4">ורוד</string>
+<string id="Eyes5">לבן</string>
+<string id="Scene">רקע</string>
+<string id="Scene0">גלבוע</string>
+<string id="Scene1">לוח חשמל</string>
+<string id="Scene2">חלל</string>
+<string id="Hat">כובע</string>
+<string id="Hat0">לפי המצב</string>
+<string id="Hat1">בלי</string>
+<string id="Hat2">קסדת עבודה</string>
+<string id="Hat3">קסדת אופנוע</string>
+<string id="Hat4">כתר</string>
+<string id="WorkStart">תחילת עבודה</string>
+<string id="WorkEnd">סוף עבודה</string>
+</strings>
+<drawables><bitmap id="LauncherIcon" filename="icon.png"/></drawables>
+<properties>
+<property id="Color" type="number">0</property>
+<property id="Eyes" type="number">0</property>
+<property id="Scene" type="number">0</property>
+<property id="Hat" type="number">0</property>
+<property id="WorkStart" type="number">8</property>
+<property id="WorkEnd" type="number">16</property>
+</properties>
+<settings>
+<setting propertyKey="@Properties.Color" title="@Strings.Color"><settingConfig type="list"><listEntry value="0">@Strings.Color0</listEntry><listEntry value="1">@Strings.Color1</listEntry><listEntry value="2">@Strings.Color2</listEntry><listEntry value="3">@Strings.Color3</listEntry><listEntry value="4">@Strings.Color4</listEntry><listEntry value="5">@Strings.Color5</listEntry><listEntry value="6">@Strings.Color6</listEntry></settingConfig></setting>
+<setting propertyKey="@Properties.Eyes" title="@Strings.Eyes"><settingConfig type="list"><listEntry value="0">@Strings.Eyes0</listEntry><listEntry value="1">@Strings.Eyes1</listEntry><listEntry value="2">@Strings.Eyes2</listEntry><listEntry value="3">@Strings.Eyes3</listEntry><listEntry value="4">@Strings.Eyes4</listEntry><listEntry value="5">@Strings.Eyes5</listEntry></settingConfig></setting>
+<setting propertyKey="@Properties.Scene" title="@Strings.Scene"><settingConfig type="list"><listEntry value="0">@Strings.Scene0</listEntry><listEntry value="1">@Strings.Scene1</listEntry><listEntry value="2">@Strings.Scene2</listEntry></settingConfig></setting>
+<setting propertyKey="@Properties.Hat" title="@Strings.Hat"><settingConfig type="list"><listEntry value="0">@Strings.Hat0</listEntry><listEntry value="1">@Strings.Hat1</listEntry><listEntry value="2">@Strings.Hat2</listEntry><listEntry value="3">@Strings.Hat3</listEntry><listEntry value="4">@Strings.Hat4</listEntry></settingConfig></setting>
+<setting propertyKey="@Properties.WorkStart" title="@Strings.WorkStart"><settingConfig type="numeric" min="0" max="23"/></setting>
+<setting propertyKey="@Properties.WorkEnd" title="@Strings.WorkEnd"><settingConfig type="numeric" min="0" max="23"/></setting>
+</settings>
+</resources>

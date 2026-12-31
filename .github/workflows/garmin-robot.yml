@@ -1,0 +1,29 @@
+# Compiles the Garmin robot watch face, runs it in the simulator and puts the log and screenshots on "garmin-robot-builds".
+name: Garmin robot
+on:
+  push:
+    branches: [garmin-robot]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compile and run
+        run: |
+          mkdir out
+          docker run --rm -v "$PWD:/w" -w /w/garmin-robot --entrypoint bash ghcr.io/matco/connectiq-tester:latest /w/garmin-robot/ci.sh > out/log.txt 2>&1 || true
+          cat out/log.txt
+      - name: Publish the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo chown -R "$USER" out
+          cd out && git init -q -b garmin-robot-builds
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          echo "$GITHUB_SHA" > commit.txt
+          git add . && git commit -qm "robot build ${{ github.run_number }}"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" garmin-robot-builds

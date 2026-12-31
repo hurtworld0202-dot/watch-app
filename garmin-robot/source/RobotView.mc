@@ -1,0 +1,544 @@
+import Toybox.Activity;
+import Toybox.ActivityMonitor;
+import Toybox.Application;
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Math;
+import Toybox.System;
+import Toybox.Time;
+import Toybox.Timer;
+import Toybox.Weather;
+import Toybox.WatchUi;
+
+// מצבים
+enum { M_DAY, M_WORK, M_SLEEP, M_GOAL, M_RUN, M_LOW, M_CHARGE }
+// סצנות
+enum { A_NONE, A_WAVE, A_DROP, A_RUNIN, A_POP, A_FLIP, A_DANCE, A_BIKE, A_LAUGH }
+
+class RobotView extends WatchUi.WatchFace {
+    const PI = 3.14159;
+    const STEP = 0.1;             // עשר תמונות בשנייה, רק כשהמסך ער
+    const GROUND = 366.0;
+    const DARK = 0x13262B;
+    const METAL = 0x59666C;
+    const BODY = [0xFF7A33, 0xFFC928, 0xF0453F, 0x3D8BFF, 0x43C46B, 0xFF7FB0, 0xEEF2F3];
+    const SHADE = [0xC9521A, 0xC78F00, 0xA81F24, 0x1F59B8, 0x1F8444, 0xC9487C, 0xA9B5BA];
+    const EYES = [0x7FF5E0, 0xC6FF5E, 0xFFCF4D, 0x8FD0FF, 0xFF9FC4, 0xFFFFFF];
+    const DAYS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"];
+    const DUR = [2.5, 2.6, 1.8, 2.4, 1.4, 1.6, 5.0, 7.0, 2.2];
+
+    private var _dc;
+    private var _k = 1.0;         // יחס גודל מסך (454 = 1)
+    private var _font;
+    private var _timer;
+    private var _awake = true;
+    private var _t = 0.0;
+    private var _act = A_WAVE;
+    private var _at = 0.0;
+    private var _last = A_WAVE;
+    private var _scroll = 0.0;
+    private var _sEye = 0;
+    private var _color = 0;
+    private var _shade = 0;
+    private var _scene = 0;
+    private var _hat = 0;
+    private var _ws = 8;
+    private var _we = 16;
+    // נתונים
+    private var _batt = 100.0;
+    private var _steps = 0;
+    private var _goal = 10000;
+    private var _hr = 0;
+    private var _wet = 0;         // 0 יבש, 1 גשם, 2 שלג
+    private var _dataAt = -99.0;
+    // מערכת צירים נוכחית
+    private var _ox = 0.0;
+    private var _oy = 0.0;
+    private var _a = 0.0;
+    private var _c = 1.0;
+    private var _s = 0.0;
+    private var _z = 1.0;
+
+    function initialize() { WatchFace.initialize(); loadSettings(); }
+
+    private function num(key, max, def) {
+        var v = null;
+        try { v = Application.Properties.getValue(key); } catch (e) { v = null; }
+        if (v == null || !(v instanceof Lang.Number) || v < 0 || v > max) { return def; }
+        return v;
+    }
+    function loadSettings() {
+        var i = num("Color", BODY.size() - 1, 0);
+        _color = BODY[i];
+        _shade = SHADE[i];
+        _sEye = EYES[num("Eyes", EYES.size() - 1, 0)];
+        _scene = num("Scene", 2, 0);
+        _hat = num("Hat", 4, 0);
+        _ws = num("WorkStart", 23, 8);
+        _we = num("WorkEnd", 23, 16);
+    }
+
+    function onLayout(dc) {
+        _k = dc.getWidth() / 454.0;
+        if (Graphics has :getVectorFont) {
+            _font = Graphics.getVectorFont({:face => ["RobotoCondensedBold", "RobotoRegular"], :size => (92 * _k).toNumber()});
+        }
+        if (_font == null) { _font = Graphics.FONT_NUMBER_MILD; }
+    }
+
+    // ---- ער / ישן ----
+    private function start() {
+        if (_timer == null) {
+            _timer = new Timer.Timer();
+            _timer.start(method(:tick), (STEP * 1000).toNumber(), true);
+        }
+    }
+    private function stop() {
+        if (_timer != null) { _timer.stop(); _timer = null; }
+    }
+    function onShow() { if (_awake) { start(); } }
+    function onHide() { stop(); }
+    function onExitSleep() {
+        _awake = true;
+        var pickOne = [A_WAVE, A_DROP, A_RUNIN, A_POP, A_FLIP, A_BIKE, A_DANCE];
+        var n = pickOne[rnd(pickOne.size())];
+        if (n == _last) { n = pickOne[rnd(pickOne.size())]; }
+        play(n);
+        _dataAt = -99.0;
+        start();
+        WatchUi.requestUpdate();
+    }
+    function onEnterSleep() {
+        _awake = false;
+        stop();
+        WatchUi.requestUpdate();
+    }
+    function tick() as Void {
+        _t += STEP;
+        _at += STEP;
+        if (_at >= DUR[_act]) {
+            if (_act == A_NONE) { play([A_WAVE, A_LAUGH, A_FLIP, A_DANCE][rnd(4)]); }
+            else { play(A_NONE); }
+        }
+        WatchUi.requestUpdate();
+    }
+    private function play(n) {
+        _act = n;
+        _at = 0.0;
+        if (n != A_NONE) { _last = n; }
+    }
+    private function rnd(n) { return (Math.rand() & 0x7FFFFFFF) % n; }
+
+    // ---- נתונים מהשעון ----
+    private function readData() {
+        if (_awake && _t - _dataAt < 2.0) { return; }
+        _dataAt = _t;
+        _batt = System.getSystemStats().battery;
+        var info = ActivityMonitor.getInfo();
+        if (info.steps != null) { _steps = info.steps; }
+        if (info.stepGoal != null && info.stepGoal > 0) { _goal = info.stepGoal; }
+        _hr = 0;
+        var ai = Activity.getActivityInfo();
+        if (ai != null && ai.currentHeartRate != null) { _hr = ai.currentHeartRate; }
+        _wet = 0;
+        var w = Weather.getCurrentConditions();
+        if (w != null && w.condition != null) {
+            var c = w.condition;
+            if (c == Weather.CONDITION_RAIN || c == Weather.CONDITION_LIGHT_RAIN || c == Weather.CONDITION_HEAVY_RAIN
+                || c == Weather.CONDITION_SHOWERS || c == Weather.CONDITION_THUNDERSTORMS) { _wet = 1; }
+            else if (c == Weather.CONDITION_SNOW || c == Weather.CONDITION_LIGHT_SNOW || c == Weather.CONDITION_HEAVY_SNOW) { _wet = 2; }
+        }
+    }
+    private function mode(h) {
+        if (System.getSystemStats().charging) { return M_CHARGE; }
+        if (_batt <= 15) { return M_LOW; }
+        if (h >= 23 || h < 6) { return M_SLEEP; }
+        if (_hr >= 130) { return M_RUN; }
+        if (_steps >= _goal) { return M_GOAL; }
+        if (h >= _ws && h < _we) { return M_WORK; }
+        return M_DAY;
+    }
+
+    // ---- כלי ציור עם סיבוב ----
+    private function color(c) { _dc.setColor(c, Graphics.COLOR_TRANSPARENT); }
+    private function axes(x, y, a, z) {
+        _ox = x; _oy = y; _a = a; _z = z;
+        _c = Math.cos(a); _s = Math.sin(a);
+    }
+    private function p(x, y) {
+        return [((_ox + (x * _c - y * _s) * _z) * _k).toNumber(), ((_oy + (x * _s + y * _c) * _z) * _k).toNumber()];
+    }
+    private function circle(x, y, r, c) {
+        var q = p(x, y);
+        color(c);
+        _dc.fillCircle(q[0], q[1], max1(r * _z * _k));
+    }
+    private function max1(v) { return v < 1 ? 1 : v.toNumber(); }
+    private function line(x1, y1, x2, y2, w, c) {
+        var a = p(x1, y1);
+        var b = p(x2, y2);
+        var pw = max1(w * _z * _k);
+        color(c);
+        _dc.setPenWidth(pw);
+        _dc.drawLine(a[0], a[1], b[0], b[1]);
+        if (pw > 4) { _dc.fillCircle(a[0], a[1], pw / 2); _dc.fillCircle(b[0], b[1], pw / 2); }
+    }
+    private function poly(pts, c) {
+        var out = [];
+        for (var i = 0; i < pts.size(); i++) { out.add(p(pts[i][0], pts[i][1])); }
+        color(c);
+        _dc.fillPolygon(out);
+    }
+    private function box(x, y, w, h, r, c) {
+        if (_a > -0.001 && _a < 0.001) {
+            var q = p(x, y);
+            color(c);
+            _dc.fillRoundedRectangle(q[0], q[1], max1(w * _z * _k), max1(h * _z * _k), max1(r * _z * _k));
+            return;
+        }
+        poly([[x + r, y], [x + w - r, y], [x + w, y + r], [x + w, y + h - r], [x + w - r, y + h], [x + r, y + h], [x, y + h - r], [x, y + r]], c);
+        if (r >= 4) {
+            circle(x + r, y + r, r, c); circle(x + w - r, y + r, r, c);
+            circle(x + r, y + h - r, r, c); circle(x + w - r, y + h - r, r, c);
+        }
+    }
+
+    // ---- מסך ----
+    function onUpdate(dc) {
+        _dc = dc;
+        readData();
+        dc.setAntiAlias(true);
+        var clock = System.getClockTime();
+        if (!_awake) { drawAlwaysOn(clock); return; }
+        var h = clock.hour + clock.min / 60.0;
+        var m = mode(clock.hour);
+        if (_act == A_BIKE && (m == M_LOW || m == M_SLEEP || m == M_CHARGE)) { play(A_WAVE); }
+        _scroll = _act == A_BIKE ? _scroll + 30 : (m == M_RUN ? _scroll + 13 : _scroll);
+        axes(0, 0, 0.0, 1.0);
+        drawWorld(h);
+        drawRobot(m);
+        axes(0, 0, 0.0, 1.0);
+        if (_scene == 0) { drawWet(); }
+        drawText(clock);
+        drawRings();
+    }
+
+    private function timeText(clock) { return clock.hour.format("%02d") + ":" + clock.min.format("%02d"); }
+    private function text(x, y, f, s, c) {
+        color(c);
+        _dc.drawText((x * _k).toNumber(), (y * _k).toNumber(), f, s, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+    private function drawText(clock) {
+        var s = timeText(clock);
+        text(229, 102, _font, s, 0x20303A);
+        text(227, 100, _font, s, 0xFFFFFF);
+        var d = Time.Gregorian.info(Time.now(), Time.FORMAT_SHORT);
+        text(192, 44, Graphics.FONT_XTINY, DAYS[d.day_of_week - 1], 0xFFFFFF);
+        text(242, 44, Graphics.FONT_XTINY, d.day + "." + d.month, 0xFFFFFF);
+        text(227, 410, Graphics.FONT_XTINY, _steps.toString(), 0xFFFFFF);
+    }
+    private function drawRings() {
+        var c = (227 * _k).toNumber();
+        var r = (217 * _k).toNumber();
+        _dc.setPenWidth(max1(9 * _k));
+        color(0x26343A);
+        _dc.drawArc(c, c, r, Graphics.ARC_CLOCKWISE, 217, 143);
+        _dc.drawArc(c, c, r, Graphics.ARC_COUNTER_CLOCKWISE, 323, 37);
+        var b = (74 * _batt / 100).toNumber();
+        if (b > 1) { color(_batt <= 15 ? 0xFF4040 : 0x4FE0B0); _dc.drawArc(c, c, r, Graphics.ARC_CLOCKWISE, 217, 217 - b); }
+        var f = _steps.toFloat() / _goal;
+        if (f > 1) { f = 1.0; }
+        var g = (74 * f).toNumber();
+        if (g > 1) { color(_color); _dc.drawArc(c, c, r, Graphics.ARC_COUNTER_CLOCKWISE, 323, (323 + g) % 360); }
+    }
+    // מסך תמידי: רוב הפיקסלים כבויים, והציור זז מעט כל דקה נגד צריבה
+    private function drawAlwaysOn(clock) {
+        _dc.setColor(0, 0);
+        _dc.clear();
+        var dx = (clock.min % 5) * 4 - 8;
+        var dy = (clock.min % 7) * 3 - 9;
+        axes(dx, dy, 0.0, 1.0);
+        text(227 + dx, 165 + dy, _font, timeText(clock), 0x9AA5A5);
+        color(_color);
+        _dc.setPenWidth(2);
+        var q = p(172, 250);
+        _dc.drawRoundedRectangle(q[0], q[1], (110 * _k).toNumber(), (78 * _k).toNumber(), (26 * _k).toNumber());
+        line(227, 250, 227, 236, 2, _color);
+        var sl = clock.hour >= 23 || clock.hour < 6 || _batt <= 15;
+        for (var x = 207; x <= 247; x += 40) {
+            if (sl) { line(x - 9, 290, x + 9, 290, 3, _sEye); } else { box(x - 5, 279, 10, 18, 5, _sEye); }
+        }
+    }
+
+    // ---- עולם ----
+    private function wrap(v, n) {
+        var r = v - n * Math.floor(v / n);
+        return r;
+    }
+    private function hill(y, a, k, c, f) {
+        var pts = [[0, 454]];
+        for (var x = 0; x <= 460; x += 23) { pts.add([x, y + Math.sin((x + _scroll * f) / 70.0 + k) * a]); }
+        pts.add([460, 454]);
+        poly(pts, c);
+    }
+    private function mix(a, b, f) {
+        var r = ((a >> 16) & 255) + ((((b >> 16) & 255) - ((a >> 16) & 255)) * f).toNumber();
+        var g = ((a >> 8) & 255) + ((((b >> 8) & 255) - ((a >> 8) & 255)) * f).toNumber();
+        var u = (a & 255) + (((b & 255) - (a & 255)) * f).toNumber();
+        return (r << 16) | (g << 8) | u;
+    }
+    private function stars(n) {
+        for (var i = 0; i < n; i++) {
+            circle((i * 97) % 454, (i * 61) % 280, 1 + i % 2, Math.sin(_t * 1.5 + i * 2) > -0.3 ? 0xFFFFFF : 0x7F8AA8);
+        }
+    }
+    private function drawWorld(h) {
+        var night = h < 5.5 || h >= 19;
+        var dusk = !night && (h < 7.5 || h >= 16.5);
+        var top; var bot;
+        if (_scene == 1) { top = night ? 0x2B3440 : 0x6F8792; bot = night ? 0x1D242D : 0xB4C3C8; }
+        else if (_scene == 2) { top = 0x070818; bot = 0x12142E; }
+        else if (night) { top = 0x0A1230; bot = 0x26356B; }
+        else if (dusk) { top = 0x5A3A78; bot = 0xFF9D6B; }
+        else if (_wet > 0) { top = 0x6E8794; bot = 0xC2D0D4; }
+        else { top = 0x2F9FD8; bot = 0xBFE9F2; }
+        for (var i = 0; i < 12; i++) { box(0, i * 30, 454, 31, 0, mix(top, bot, i / 11.0)); }
+        if (_scene == 1) {
+            box(0, 352, 454, 102, 0, night ? 0x3A332C : 0x8A7A66);
+            box(16, 170, 104, 128, 8, 0xE9EEF0);
+            for (var r = 0; r < 3; r++) {
+                for (var j = 0; j < 4; j++) {
+                    var off = ((_t / 5).toNumber() + j + r * 2) % 6 == 0;
+                    box(26 + j * 22, 182 + r * 38, 16, 27, 2, 0x2A3135);
+                    box(30 + j * 22, 186 + r * 38 + (off ? 10 : 0), 8, 9, 1, off ? 0xFF4040 : 0x4FE0B0);
+                }
+            }
+            return;
+        }
+        if (_scene == 2) {
+            stars(40);
+            circle(80, 205, 36, 0xD98A52);
+            line(22, 220, 138, 190, 5, 0xF2D6A0);
+            circle(385, 190, 24, 0x3D8BFF);
+            hill(348, 7, 1, 0x8A8FA0, 0.4);
+            hill(364, 4, 2, 0x6D7284, 1.0);
+            return;
+        }
+        if (night) {
+            if (_wet == 0) { stars(26); circle(365, 180, 22, 0xF4EFCF); circle(355, 173, 19, 0x182350); }
+        } else if (_wet == 0) {
+            var f = (h - 5.5) / 13.5;
+            circle(50 + f * 354, 250 - 85 * Math.sin(f * PI), 25, dusk ? 0xFFD08A : 0xFFF3B0);
+        }
+        for (var c = 0; c < 2; c++) {
+            var x = wrap(c * 260 + _t * 7 - _scroll * 0.2, 620) - 80;
+            var cc = night ? 0x33437A : (_wet > 0 ? 0x8FA1AA : 0xF4FAFB);
+            box(x - 40, 170 + c * 40, 86, 22, 11, cc);
+            circle(x - 12, 170 + c * 40, 16, cc);
+            circle(x + 14, 168 + c * 40, 20, cc);
+        }
+        var g = night ? [0x1F2D55, 0x1B2A4D, 0x111C36] : (dusk ? [0x8A5474, 0x7A4664, 0x4D2F4C] : [0x86B58C, 0x58A56B, 0x2F7A4D]);
+        hill(285, 22, 0, g[0], 0.12);
+        hill(322, 13, 1, g[1], 0.35);
+        for (var i = 0; i < 4; i++) {
+            var tx = wrap(i * 150 + 30 - _scroll * 0.6, 600) - 70;
+            poly([[tx - 13, 354], [tx + 13, 354], [tx, 290 - (i % 3) * 12]], night ? 0x0F2030 : (dusk ? 0x3A2540 : 0x256B43));
+        }
+        hill(354, 6, 3, g[2], 1.0);
+    }
+    private function drawWet() {
+        if (_wet == 0) { return; }
+        for (var i = 0; i < 24; i++) {
+            if (_wet == 1) {
+                var y = wrap(i * 71 + _t * 480, 480) - 14;
+                var x = wrap(i * 53 - _t * 90, 490) - 18;
+                line(x, y, x - 3, y + 14, 2, 0xCFE8FF);
+            } else { circle(wrap(i * 61 + Math.sin(_t + i) * 18, 470), wrap(i * 83 + _t * 40, 470), 3, 0xFFFFFF); }
+        }
+    }
+
+    // ---- הרובוט ----
+    private function sin(v) { return Math.sin(v); }
+    private function pos(v) { return v > 0 ? v : 0.0; }
+    private function abs(v) { return v < 0 ? -v : v; }
+
+    private function drawRobot(m) {
+        // תנוחת בסיס: זוויות זרועות במעלות, 0 למטה ו-180 למעלה
+        var a = 40.0; var b = -10.0; var c = 40.0; var d = -10.0;
+        var x = 0.0; var y = sin(_t * 2.4) * 2; var rot = 0.0; var hr = 0.0; var hip = 0.0;
+        var fl = 0.0; var fr = 0.0; var ul = 0.0; var ur = 0.0;
+        var eye = 0;    // 0 פתוחות, 1 עצומות, 2 שמחות, 3 חצי, 4 פעורות
+        var mouth = 0;  // 0 חיוך, 1 חיוך גדול, 2 או, 3 עצוב
+        var look = sin(_t * 0.8) * 6;
+        var tool = false;
+        if (_t - Math.floor(_t / 3.7) * 3.7 < 0.15) { eye = 1; }
+
+        if (m == M_LOW) { a = 14.0; c = 14.0; hr = 0.12; hip = 6.0; eye = 3; mouth = 3; }
+        else if (m == M_SLEEP) { hip = 30.0; fl = -32.0; fr = 32.0; a = 20.0; c = 20.0; hr = 0.16 + sin(_t * 1.2) * 0.03; eye = 1; mouth = 2; look = 0; }
+        else if (m == M_GOAL) { a = 140 + sin(_t * 9) * 12; c = a; b = 172.0; d = 172.0; y = -abs(sin(_t * 5)) * 17; eye = 2; mouth = 1; }
+        else if (m == M_RUN) {
+            var u = _t * 9;
+            fl = sin(u) * 20; fr = -fl; ul = pos(Math.cos(u)) * 20; ur = pos(-Math.cos(u)) * 20;
+            a = 55 + sin(u) * 22; c = 55 - sin(u) * 22; b = 130.0; d = 130.0; y = -abs(sin(u)) * 9; mouth = 2; look = 8;
+        }
+        else if (m == M_WORK) { c = 62.0; d = 165 + sin(_t * 5) * 8; tool = true; }
+        else if (m == M_CHARGE) { eye = 2; mouth = 1; }
+
+        var sleepy = m == M_SLEEP || m == M_LOW;
+        var q = _at;
+        var bike = false;
+        var z = 1.0;
+        if (!sleepy) {
+            if (_act == A_WAVE) { c = 130.0; d = 170 + sin(q * 12) * 28; hr = 0.08; mouth = 1; tool = false; }
+            else if (_act == A_DROP) {
+                if (q < 0.6) { y = -330 * (1 - (q / 0.6) * (q / 0.6)); a = 140.0; c = 140.0; b = 160.0; d = 160.0; eye = 4; mouth = 2; tool = false; }
+                else { y = -abs(sin((q - 0.6) * 7)) * 26 * pos(1 - (q - 0.6)); mouth = 1; eye = 2; }
+            }
+            else if (_act == A_RUNIN) {
+                var f = q < 1.3 ? q / 1.3 : 1.0;
+                x = -320 * (1 - f);
+                if (f < 1) { fl = sin(q * 14) * 18; fr = -fl; ul = pos(Math.cos(q * 14)) * 14; ur = pos(-Math.cos(q * 14)) * 14; rot = 0.08; look = 9; }
+                else { c = 130.0; d = 170 + sin(q * 12) * 28; mouth = 1; tool = false; }
+            }
+            else if (_act == A_POP) { y = q < 0.5 ? 240 * (1 - q / 0.5) - 14 : -14 * pos(1 - (q - 0.5) * 3); a = 95.0; c = 95.0; b = 110.0; d = 110.0; mouth = 1; tool = false; }
+            else if (_act == A_FLIP) {
+                var f2 = (q - 0.3) / 0.9;
+                if (f2 < 0) { hip = 16.0; }
+                else if (f2 < 1) { y = -sin(f2 * PI) * 95; rot = f2 * PI * 2; a = 80.0; c = 80.0; ul = 18.0; ur = 18.0; }
+                else { a = 140.0; c = 140.0; b = 172.0; d = 172.0; eye = 2; }
+                mouth = 1; tool = false;
+            }
+            else if (_act == A_DANCE) {
+                var u2 = q * 6.5;
+                rot = sin(u2) * 0.1; y = -abs(sin(u2)) * 14; hr = sin(u2 + 0.6) * 0.18;
+                a = 90 + sin(u2) * 50; c = 90 - sin(u2) * 50; b = 90 + sin(u2 * 2) * 70; d = 90 - sin(u2 * 2) * 70;
+                eye = 2; mouth = 1; tool = false;
+            }
+            else if (_act == A_LAUGH) { y = -abs(sin(q * 13)) * 5; a = 52.0; c = 52.0; b = -50.0; d = -50.0; eye = 2; mouth = 1; tool = false; }
+            else if (_act == A_BIKE) {
+                bike = true; tool = false; z = 0.74;
+                y = -34 - abs(sin(q * 9)) * 4;
+                if (q > 3 && q < 5) { rot = -0.38; y -= 14; eye = 4; }
+                a = -58.0; b = -88.0; c = 62.0; d = 76.0; mouth = 1; look = 9;
+            }
+        }
+
+        color(0x1A2A24);
+        var hgt = y < 0 ? -y : 0;
+        var sw = bike ? 105 : 62 - hgt * 0.15;
+        if (sw > 12) { _dc.fillEllipse(((227 + x) * _k).toNumber(), (373 * _k).toNumber(), (sw * _k).toNumber(), (7 * _k).toNumber()); }
+
+        // סלטה מסתובבת סביב מרכז הגוף
+        var piv = _act == A_FLIP && !sleepy ? 100.0 : 0.0;
+        axes(227 + x + (-piv * -Math.sin(rot)) * -1, GROUND + y - piv + piv * Math.cos(rot), rot, 1.0);
+        if (bike) {
+            drawBike();
+            var seat = p(-14, -34);
+            axes(seat[0] / _k, seat[1] / _k, rot, z);
+        }
+        // רגליים
+        leg(-24, fl, ul, hip);
+        leg(24, fr, ur, hip);
+        var o = p(0, hip);
+        axes(o[0] / _k, o[1] / _k, rot, z);
+        // זרועות
+        arm(-1, a, b, false);
+        arm(1, c, d, tool);
+        // גוף
+        box(-50, -108, 100, 72, 20, _shade);
+        box(-50, -108, 88, 72, 20, _color);
+        box(-29, -90, 58, 32, 8, DARK);
+        var lvl = m == M_CHARGE ? wrap(_t * 0.35, 1) : _batt / 100.0;
+        box(-24, -85, lvl * 48 < 6 ? 6 : lvl * 48, 22, 4, _batt <= 15 ? 0xFF4040 : (_batt < 40 ? 0xFFD23A : 0x4FE0B0));
+        if (_wet == 2) { box(-46, -116, 92, 15, 7, 0xE0363F); }
+        // ראש, מסתובב סביב הצוואר
+        var n = p(0, -108);
+        axes(n[0] / _k, n[1] / _k, rot + hr, z);
+        drawHead(m, eye, mouth, look, bike);
+        if (m == M_SLEEP) {
+            axes(0, 0, 0.0, 1.0);
+            for (var i = 0; i < 3; i++) {
+                var f3 = wrap(_t * 0.35 + i / 3.0, 1);
+                text(300 + f3 * 34, 205 - f3 * 50, Graphics.FONT_XTINY, "z", 0xDDE4FF);
+            }
+        }
+        if (m == M_GOAL) {
+            axes(0, 0, 0.0, 1.0);
+            var cc = [0xFFD23A, 0x4FE0B0, 0xFF5D7A, 0xFFFFFF];
+            for (var j = 0; j < 14; j++) { box((j * 83) % 430 + 8, wrap(j * 47 + _t * 80, 340), 7, 11, 2, cc[j % 4]); }
+        }
+    }
+    private function leg(x, f, u, hip) {
+        var fy = -14 - u;
+        line(x, -50 + hip, x + f, fy, 12, METAL);
+        box(x + f - 18, fy - 2, 36, 16, 7, _shade);
+    }
+    private function arm(sd, up, fore, tool) {
+        var ra = up * PI / 180;
+        var rb = fore * PI / 180;
+        var ex = sd * (50 + Math.sin(ra) * 32);
+        var ey = -88 + Math.cos(ra) * 32;
+        var hx = ex + sd * Math.sin(rb) * 31;
+        var hy = ey + Math.cos(rb) * 31;
+        if (tool) { box(hx - 2, hy - 52, 5, 32, 1, 0xDFE6E8); box(hx - 6, hy - 24, 12, 26, 4, 0xFFD23A); }
+        line(sd * 50, -88, ex, ey, 12, METAL);
+        line(ex, ey, hx, hy, 12, METAL);
+        circle(hx, hy, 11, _shade);
+    }
+    private function drawHead(m, eye, mouth, look, bike) {
+        var hat = _hat;
+        if (hat == 0) { hat = bike ? 3 : (m == M_WORK ? 2 : 1); }
+        if (hat == 1) {
+            line(0, -86, 0, -106, 5, METAL);
+            circle(0, -110, 8, m == M_LOW ? (sin(_t * 6) > 0 ? 0xFF4040 : 0x5A1C1C) : 0x4FE0B0);
+        }
+        box(-72, -56, 144, 22, 9, METAL);
+        box(-62, -88, 124, 86, 28, _shade);
+        box(-62, -88, 112, 86, 28, _color);
+        box(-49, -74, 98, 56, 20, DARK);
+        for (var i = -1; i <= 1; i += 2) {
+            var x = i * 22 + look;
+            if (eye == 1) { line(x - 10, -48, x, -44, 4, _sEye); line(x, -44, x + 10, -48, 4, _sEye); }
+            else if (eye == 2) { line(x - 9, -44, x, -54, 5, _sEye); line(x, -54, x + 9, -44, 5, _sEye); }
+            else if (eye == 3) { box(x - 9, -50, 18, 9, 4, _sEye); }
+            else {
+                var h = eye == 4 ? 27 : 22;
+                box(x - 9, -48 - h / 2, 18, h, 9, _sEye);
+                circle(x + 3, -53, 3, 0xFFFFFF);
+            }
+        }
+        if (mouth == 1) { poly([[look - 11, -33], [look + 11, -33], [look + 6, -24], [look - 6, -24]], _sEye); }
+        else if (mouth == 2) { circle(look, -29, 5, _sEye); }
+        else {
+            var e = mouth == 3 ? -4 : 4;
+            line(look - 8, -29 - e / 2, look, -29 + e / 2, 4, _sEye);
+            line(look, -29 + e / 2, look + 8, -29 - e / 2, 4, _sEye);
+        }
+        if (hat == 2) {
+            poly([[-54, -76], [-46, -98], [-26, -112], [0, -117], [26, -112], [46, -98], [54, -76]], 0xFFD23A);
+            box(-68, -84, 136, 12, 6, 0xE0A800);
+        } else if (hat == 3) {
+            poly([[-68, -60], [-62, -90], [-38, -110], [0, -116], [38, -110], [62, -90], [68, -60], [54, -74], [-54, -74]], 0xE02B2B);
+            poly([[-52, -92], [52, -92], [70, -108], [-70, -108]], 0xFFFFFF);
+        } else if (hat == 4) {
+            poly([[-42, -76], [-48, -114], [-22, -95], [0, -122], [22, -95], [48, -114], [42, -76]], 0xFFD23A);
+        }
+    }
+    private function drawBike() {
+        for (var x = -88; x <= 92; x += 180) {
+            circle(x, -29, 37, 0x1B1F21);
+            circle(x, -29, 28, 0x4D565A);
+            for (var i = 0; i < 3; i++) {
+                var w = _scroll * 0.03 + i * PI / 3;
+                line(x - Math.cos(w) * 27, -29 - Math.sin(w) * 27, x + Math.cos(w) * 27, -29 + Math.sin(w) * 27, 2, 0xCFD8DC);
+            }
+        }
+        line(-88, -29, 0, -44, 8, 0x8B969B);
+        line(92, -29, 66, -129, 8, 0xD9B44A);
+        box(-26, -71, 52, 34, 8, METAL);
+        poly([[-122, -103], [-40, -99], [30, -109], [66, -121], [58, -83], [10, -71], [-60, -85]], 0xE02B2B);
+        poly([[68, -77], [138, -73], [128, -65], [72, -67]], 0xFFFFFF);
+        poly([[62, -133], [86, -127], [82, -99], [66, -101]], 0xFFFFFF);
+        line(66, -129, 54, -145, 6, 0x22282B);
+    }
+}
