@@ -1,12 +1,11 @@
 #!/bin/bash
 O=/w/out
-ls /connectiq/bin; ls /connectiq/samples 2>/dev/null
-echo "== mm"; which monkeymotion; file /connectiq/bin/monkeymotion*; head -c 600 /connectiq/bin/monkeymotion | strings | head -20
-ldd /connectiq/bin/monkeymotion 2>/dev/null | grep "not found"
-export DISPLAY=:1; Xvfb :1 & sleep 2
-timeout 15 monkeymotion --help 2>&1 | head -60
-strings -n 5 /connectiq/bin/monkeymotion 2>/dev/null | grep -iE "^--|usage|quality|y4m|\.mmm|command" | head -60
-ls /connectiq/samples/MonkeyMotion* 2>/dev/null
-find / -name "*.mm" -not -path "/proc/*" 2>/dev/null | head; find / -name "*.mmm" -not -path "/proc/*" 2>/dev/null | head
-grep -rhoE '"(monkeyMotion|animation|mm)[^,]*' /root/.Garmin/ConnectIQ/Devices/venu445mm/*.json | head
-python3 - 2>/dev/null; cat /root/.Garmin/ConnectIQ/Devices/venu445mm/compiler.json | head -c 3000
+apt-get update -qq >/dev/null 2>&1; apt-get install -y -qq imagemagick xdotool binutils ffmpeg >/dev/null 2>&1
+cat /connectiq/samples/AnimationWatchFace/resources/animations/background-monkey.mmm; cat /connectiq/samples/AnimationWatchFace/resources/*.xml /connectiq/samples/AnimationWatchFace/resources/*/*.xml | head -60; cat /connectiq/samples/AnimationWatchFace/source/*.mc
+ls -l /connectiq/samples/AnimationWatchFace/resources/animations
+ffmpeg -v error -f lavfi -i testsrc=size=454x454:rate=15:duration=1 -pix_fmt yuv420p /tmp/t.y4m
+export DISPLAY=:1; Xvfb :1 -screen 0 1400x1000x24 & sleep 2
+strings -n 6 /connectiq/bin/monkeymotion | grep -iE "\-\-|usage|quality|y4m|yuv4|\.mmm|venu4|device|convert|command" | head -120
+timeout 40 monkeymotion /tmp/t.y4m >/tmp/mm.txt 2>&1 & sleep 6
+import -window root $O/g1.png; xdotool search --name "" getwindowname %@ 2>/dev/null | sort -u | head
+xdotool key Tab; sleep 1; import -window root $O/g2.png
