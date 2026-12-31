@@ -17,16 +17,29 @@ enum { A_NONE, A_WAVE, A_DROP, A_RUNIN, A_POP, A_FLIP, A_DANCE, A_BIKE, A_LAUGH,
 
 class RobotView extends WatchUi.WatchFace {
     const PI = 3.14159;
-    const STEP = 0.1;             // עשר תמונות בשנייה, רק כשהמסך ער
+    const FRAME = 50;             // אלפיות שנייה בין תמונות, רק כשהמסך ער
     const GROUND = 366.0;
     const DARK = 0x13262B;
     const METAL = 0x59666C;
     const BODY = [0xFF7A33, 0xFFC928, 0xF0453F, 0x3D8BFF, 0x43C46B, 0xFF7FB0, 0xEEF2F3];
     const SHADE = [0xC9521A, 0xC78F00, 0xA81F24, 0x1F59B8, 0x1F8444, 0xC9487C, 0xA9B5BA];
     const EYES = [0x7FF5E0, 0xC6FF5E, 0xFFCF4D, 0x8FD0FF, 0xFF9FC4, 0xFFFFFF];
-    const DUR = [2.5, 2.6, 1.8, 2.4, 1.4, 1.6, 5.0, 7.0, 2.2, 5.2, 5.0, 5.0, 5.0, 3.0];
+    const DUR = [0.9, 2.6, 1.8, 2.4, 1.4, 1.6, 5.0, 7.0, 2.2, 5.2, 5.0, 5.0, 5.0, 3.0];
     const DEMO = false;           // הבנייה מדליקה את זה כדי לצלם את כל הסצנות
     private var _demo = 0;
+    private var _ms = 0;
+    private var _frames = 0;
+    // תמונות מוכנות מראש, כדי שבכל תמונה יצוירו רק החלקים שזזים
+    private var _clockAt = 0;
+    private var _sky;
+    private var _skyKey = "";
+    private var _back;
+    private var _backKey = "";
+    private var _bodyPic;
+    private var _bodyKey = "";
+    private var _headPic;
+    private var _headKey = "";
+    private var _catPic;
     private var _dayPic;
     private var _dayNo = -1;
     private var _stepPic;
@@ -51,6 +64,7 @@ class RobotView extends WatchUi.WatchFace {
     private var _shade = 0;
     private var _scene = 0;
     private var _hat = 0;
+    private var _running = false;
     private var _ws = 8;
     private var _we = 16;
     // נתונים
@@ -86,6 +100,7 @@ class RobotView extends WatchUi.WatchFace {
         _pet = num("Pet", 1, 0);
         _ws = num("WorkStart", 23, 8);
         _we = num("WorkEnd", 23, 16);
+        _skyKey = ""; _backKey = ""; _bodyKey = ""; _headKey = "";
     }
 
     function onLayout(dc) {
@@ -101,7 +116,8 @@ class RobotView extends WatchUi.WatchFace {
     private function start() {
         if (_timer == null) {
             _timer = new Timer.Timer();
-            _timer.start(method(:tick), (STEP * 1000).toNumber(), true);
+            _clockAt = System.getTimer();
+            _timer.start(method(:tick), FRAME, true);
         }
     }
     private function stop() {
@@ -111,6 +127,7 @@ class RobotView extends WatchUi.WatchFace {
     function onHide() { stop(); }
     function onExitSleep() {
         _awake = true;
+        _clockAt = System.getTimer();
         var pickOne = [A_WAVE, A_DROP, A_RUNIN, A_POP, A_FLIP, A_BIKE, A_DANCE, A_COFFEE, A_GUITAR, A_JET, A_LIFT];
         var n = pickOne[rnd(pickOne.size())];
         if (n == _last) { n = pickOne[rnd(pickOne.size())]; }
@@ -130,8 +147,15 @@ class RobotView extends WatchUi.WatchFace {
         WatchUi.requestUpdate();
     }
     function tick() as Void {
-        _t += STEP;
-        _at += STEP;
+        // לפי זמן אמיתי: גם אם תמונה מתעכבת, הקצב נשאר נכון
+        var now = System.getTimer();
+        var dt = (now - _clockAt) / 1000.0;
+        _clockAt = now;
+        if (dt < 0) { dt = 0.0; }
+        if (dt > 0.3) { dt = 0.3; }
+        _t += dt;
+        _at += dt;
+        if (_act == A_BIKE) { _scroll += 300 * dt; } else if (_running) { _scroll += 130 * dt; }
         if (DEMO) {
             if (_at >= 2.6) {
                 _demo++;
@@ -156,7 +180,7 @@ class RobotView extends WatchUi.WatchFace {
 
     // ---- נתונים מהשעון ----
     private function readData() {
-        if (_awake && _t - _dataAt < 2.0) { return; }
+        if (_awake && _t - _dataAt < 5.0) { return; }
         _dataAt = _t;
         _batt = System.getSystemStats().battery;
         var info = ActivityMonitor.getInfo();
@@ -240,15 +264,71 @@ class RobotView extends WatchUi.WatchFace {
         var h = clock.hour + clock.min / 60.0;
         var m = mode(clock.hour);
         if (_act == A_BIKE && (m == M_LOW || m == M_SLEEP || m == M_CHARGE)) { play(A_WAVE); }
-        _scroll = _act == A_BIKE ? _scroll + 30 : (m == M_RUN ? _scroll + 13 : _scroll);
+        _running = m == M_RUN;
+        var began = System.getTimer();
         axes(0, 0, 0.0, 1.0);
-        drawWorld(h);
+        drawBack(clock, h);
+        axes(0, 0, 0.0, 1.0);
+        drawMoving(h);
         if (_pet == 0 && _act != A_BIKE) { drawCat(m); }
         drawRobot(m);
         axes(0, 0, 0.0, 1.0);
         if (_scene == 0) { drawWet(); }
-        drawText(clock);
-        drawRings();
+        if (DEMO) {
+            _ms += System.getTimer() - began;
+            _frames++;
+            if (_frames == 100) { System.println("ms per 100 frames " + _ms); _ms = 0; _frames = 0; }
+        }
+    }
+
+    // ---- תמונות מוכנות ----
+    private function buffer(w, h, alpha) {
+        var o = {:width => max1(w * _k), :height => max1(h * _k)};
+        if (alpha) { o.put(:alphaBlending, Graphics.ALPHA_BLENDING_FULL); }
+        return Graphics.createBufferedBitmap(o).get();
+    }
+    private function clearPic(dc) {
+        dc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
+        dc.clear();
+        dc.setAntiAlias(true);
+    }
+    // שמיים וגבעות פעם ברבע שעה, שעון ונתונים פעם בדקה
+    private function drawBack(clock, h) {
+        var screen = _dc;
+        var sk = clock.hour + ":" + clock.min / 15 + ":" + _wet;
+        if (_sky == null) { _sky = buffer(454, 454, false); _back = buffer(454, 454, false); }
+        if (!sk.equals(_skyKey)) {
+            _skyKey = sk;
+            _backKey = "";
+            _dc = _sky.getDc();
+            _dc.setAntiAlias(true);
+            drawWorld(h);
+        }
+        var bk = clock.min + ":" + _steps + ":" + _batt.toNumber();
+        if (!bk.equals(_backKey)) {
+            _backKey = bk;
+            _dc = _back.getDc();
+            _dc.setAntiAlias(true);
+            _dc.drawBitmap(0, 0, _sky);
+            drawText(clock);
+            drawRings();
+        }
+        _dc = screen;
+        _dc.drawBitmap(0, 0, _back);
+    }
+    // מצייר תמונה מוכנה בתוך מערכת הצירים הנוכחית. x,y הם הפינה שלה
+    private function stamp(pic, x, y) {
+        if (_a > -0.001 && _a < 0.001 && _z == 1.0) {
+            var q = p(x, y);
+            _dc.drawBitmap(q[0], q[1], pic);
+            return;
+        }
+        var m = new Graphics.AffineTransform();
+        m.translate(_ox * _k, _oy * _k);
+        m.rotate(_a);
+        m.scale(_z, _z);
+        m.translate(x * _k, y * _k);
+        _dc.drawBitmap2(0, 0, pic, {:transform => m, :filterMode => Graphics.FILTER_MODE_BILINEAR});
     }
 
     private function timeText(clock) { return clock.hour.format("%02d") + ":" + clock.min.format("%02d"); }
@@ -318,9 +398,9 @@ class RobotView extends WatchUi.WatchFace {
         var r = v - n * Math.floor(v / n);
         return r;
     }
-    private function hill(y, a, k, c, f) {
+    private function hill(y, a, k, c) {
         var pts = [[0, 454]];
-        for (var x = 0; x <= 460; x += 23) { pts.add([x, y + Math.sin((x + _scroll * f) / 70.0 + k) * a]); }
+        for (var x = 0; x <= 460; x += 23) { pts.add([x, y + Math.sin(x / 70.0 + k) * a]); }
         pts.add([460, 454]);
         poly(pts, c);
     }
@@ -363,8 +443,8 @@ class RobotView extends WatchUi.WatchFace {
             circle(80, 205, 36, 0xD98A52);
             line(22, 220, 138, 190, 5, 0xF2D6A0);
             circle(385, 190, 24, 0x3D8BFF);
-            hill(348, 7, 1, 0x8A8FA0, 0.4);
-            hill(364, 4, 2, 0x6D7284, 1.0);
+            hill(348, 7, 1, 0x8A8FA0);
+            hill(364, 4, 2, 0x6D7284);
             return;
         }
         if (night) {
@@ -373,25 +453,38 @@ class RobotView extends WatchUi.WatchFace {
             var f = (h - 5.5) / 13.5;
             circle(50 + f * 354, 250 - 85 * Math.sin(f * PI), 25, dusk ? 0xFFD08A : 0xFFF3B0);
         }
-        for (var c = 0; c < 2; c++) {
-            var x = wrap(c * 260 + _t * 7 - _scroll * 0.2, 620) - 80;
-            var cc = night ? 0x33437A : (_wet > 0 ? 0x8FA1AA : 0xF4FAFB);
-            box(x - 40, 170 + c * 40, 86, 22, 11, cc);
-            circle(x - 12, 170 + c * 40, 16, cc);
-            circle(x + 14, 168 + c * 40, 20, cc);
-        }
         var g = night ? [0x1F2D55, 0x1B2A4D, 0x111C36] : (dusk ? [0x8A5474, 0x7A4664, 0x4D2F4C] : [0x86B58C, 0x58A56B, 0x2F7A4D]);
-        hill(285, 22, 0, g[0], 0.12);
-        hill(322, 13, 1, g[1], 0.35);
+        hill(285, 22, 0, g[0]);
+        hill(322, 13, 1, g[1]);
+        hill(354, 6, 3, g[2]);
+    }
+    // רק מה שזז: עננים, עצים וקווי דרך
+    private function drawMoving(h) {
+        if (_scene != 0) { return; }
+        var night = h < 5.5 || h >= 19;
+        var dusk = !night && (h < 7.5 || h >= 16.5);
+        var cc = night ? 0x33437A : (_wet > 0 ? 0x8FA1AA : 0xF4FAFB);
+        for (var c = 0; c < 2; c++) {
+            var x = wrap(c * 310 + 40 + _t * 7 - _scroll * 0.2, 620) - 80;
+            box(x - 40, 180 + c * 35, 86, 22, 11, cc);
+            circle(x - 12, 180 + c * 35, 16, cc);
+            circle(x + 14, 178 + c * 35, 20, cc);
+        }
+        var tc = night ? 0x0F2030 : (dusk ? 0x3A2540 : 0x256B43);
         for (var i = 0; i < 4; i++) {
             var tx = wrap(i * 150 + 30 - _scroll * 0.6, 600) - 70;
-            poly([[tx - 13, 354], [tx + 13, 354], [tx, 290 - (i % 3) * 12]], night ? 0x0F2030 : (dusk ? 0x3A2540 : 0x256B43));
+            poly([[tx - 13, 352], [tx + 13, 352], [tx, 290 - (i % 3) * 12]], tc);
         }
-        hill(354, 6, 3, g[2], 1.0);
+        if (_act == A_BIKE || _running) {
+            for (var j = 0; j < 5; j++) {
+                var dx = wrap(j * 110 - _scroll, 550) - 50;
+                line(dx, 390, dx + 34, 390, 3, night ? 0x2C4170 : (dusk ? 0x7A5476 : 0x5BAF72));
+            }
+        }
     }
     private function drawWet() {
         if (_wet == 0) { return; }
-        for (var i = 0; i < 24; i++) {
+        for (var i = 0; i < 14; i++) {
             if (_wet == 1) {
                 var y = wrap(i * 71 + _t * 480, 480) - 14;
                 var x = wrap(i * 53 - _t * 90, 490) - 18;
@@ -514,12 +607,8 @@ class RobotView extends WatchUi.WatchFace {
         arm(-1, a, b, false);
         if (prop == 0 || prop == 3 || prop == 5) { arm(1, c, d, tool); }
         // גוף
-        box(-50, -108, 100, 72, 20, _shade);
-        box(-50, -108, 88, 72, 20, _color);
-        box(-29, -90, 58, 32, 8, DARK);
-        var lvl = m == M_CHARGE ? wrap(_t * 0.35, 1) : _batt / 100.0;
-        box(-24, -85, lvl * 48 < 6 ? 6 : lvl * 48, 22, 4, _batt <= 15 ? 0xFF4040 : (_batt < 40 ? 0xFFD23A : 0x4FE0B0));
-        if (_wet == 2) { box(-46, -116, 92, 15, 7, 0xE0363F); }
+        stamp(bodyPic(), -52, -118);
+        if (m == M_CHARGE) { box(-24, -85, 6 + wrap(_t * 0.5, 1) * 42, 22, 4, 0x4FE0B0); }
         // ראש, מסתובב סביב הצוואר
         var n = p(0, -108);
         axes(n[0] / _k, n[1] / _k, rot + hr, z);
@@ -537,6 +626,47 @@ class RobotView extends WatchUi.WatchFace {
             var cc = [0xFFD23A, 0x4FE0B0, 0xFF5D7A, 0xFFFFFF];
             for (var j = 0; j < 14; j++) { box((j * 83) % 430 + 8, wrap(j * 47 + _t * 80, 340), 7, 11, 2, cc[j % 4]); }
         }
+    }
+    private function bodyPic() {
+        var key = "" + _batt.toNumber() + ":" + (_wet == 2);
+        if (_bodyPic == null) { _bodyPic = buffer(104, 84, true); }
+        if (!key.equals(_bodyKey)) {
+            _bodyKey = key;
+            var keep = [_dc, _ox, _oy, _a, _z];
+            _dc = _bodyPic.getDc();
+            clearPic(_dc);
+            axes(52, 118, 0.0, 1.0);
+            box(-50, -108, 100, 72, 20, _shade);
+            box(-50, -108, 88, 72, 20, _color);
+            box(-29, -90, 58, 32, 8, DARK);
+            var lvl = _batt * 0.48;
+            box(-24, -85, lvl < 6 ? 6 : lvl, 22, 4, _batt <= 15 ? 0xFF4040 : (_batt < 40 ? 0xFFD23A : 0x4FE0B0));
+            if (_wet == 2) { box(-46, -116, 92, 15, 7, 0xE0363F); }
+            _dc = keep[0];
+            axes(keep[1], keep[2], keep[3], keep[4]);
+        }
+        return _bodyPic;
+    }
+    // הראש עם הכובע, בלי הפנים
+    private function headPic(hat) {
+        var key = "" + hat;
+        if (_headPic == null) { _headPic = buffer(168, 128, true); }
+        if (!key.equals(_headKey)) {
+            _headKey = key;
+            var keep = [_dc, _ox, _oy, _a, _z];
+            _dc = _headPic.getDc();
+            clearPic(_dc);
+            axes(84, 126, 0.0, 1.0);
+            if (hat == 1) { line(0, -86, 0, -106, 5, METAL); }
+            box(-72, -56, 144, 22, 9, METAL);
+            box(-62, -88, 124, 86, 28, _shade);
+            box(-62, -88, 112, 86, 28, _color);
+            box(-49, -74, 98, 56, 20, DARK);
+            drawHat(hat);
+            _dc = keep[0];
+            axes(keep[1], keep[2], keep[3], keep[4]);
+        }
+        return _headPic;
     }
     private function leg(x, f, u, hip) {
         var fy = -14 - u;
@@ -614,35 +744,42 @@ class RobotView extends WatchUi.WatchFace {
         var hop = _act == A_LOVE || _act == A_DROP ? abs(sin(_at * 8)) * 14 * pos(1 - _at / 2) : 0.0;
         color(0x1A2A24);
         _dc.fillEllipse((352 * _k).toNumber(), (377 * _k).toNumber(), (27 * _k).toNumber(), (5 * _k).toNumber());
+        if (_catPic == null) {
+            var scr = _dc;
+            _catPic = [buffer(46, 34, true), buffer(46, 40, true)];
+            _dc = _catPic[0].getDc();
+            clearPic(_dc);
+            axes(22, 32, 0.0, 1.0);
+            box(-19, -28, 39, 28, 12, c);
+            box(-15, -7, 12, 8, 4, d);
+            box(3, -7, 12, 8, 4, d);
+            _dc = _catPic[1].getDc();
+            clearPic(_dc);
+            axes(24, 63, 0.0, 1.0);
+            poly([[-20, -44], [-17, -62], [-5, -51]], d);
+            poly([[14, -44], [11, -62], [-1, -51]], d);
+            box(-22, -54, 39, 30, 11, c);
+            box(-17, -48, 29, 17, 7, DARK);
+            _dc = scr;
+        }
         axes(352, 374 - hop, 0.0, 1.0);
         var w = sin(_t * (sl ? 1 : 3)) * (sl ? 4 : 11);
         line(15, -8, 31, -14, 6, d);
         line(31, -14, 34 + w, -38, 6, d);
-        box(-19, -28, 39, 28, 12, c);
-        var y = sl ? 8 : sin(_t * 2) * 1.5;
-        axes(343, 374 - hop + y, 0.0, 1.0);
-        poly([[-20, -44], [-17, -63], [-5, -51]], d);
-        poly([[14, -44], [11, -63], [-1, -51]], d);
-        box(-22, -54, 39, 30, 11, c);
-        box(-17, -48, 29, 17, 7, DARK);
+        stamp(_catPic[0], -22, -32);
+        axes(343, 374 - hop + (sl ? 8 : sin(_t * 2) * 1.5), 0.0, 1.0);
+        stamp(_catPic[1], -24, -63);
         for (var x = -10; x <= 5; x += 15) {
             if (sl || wrap(_t, 4.3) < 0.15) { line(x - 3, -39, x + 3, -39, 2, 0xFFD23A); } else { circle(x, -40, 3.4, 0xFFD23A); }
         }
-        axes(352, 374 - hop, 0.0, 1.0);
-        box(-15, -7, 12, 8, 4, d);
-        box(3, -7, 12, 8, 4, d);
     }
     private function drawHead(m, eye, mouth, look, bike) {
         var hat = _hat;
         if (hat == 0) { hat = bike ? 3 : (m == M_WORK ? 2 : 1); }
         if (hat == 1) {
-            line(0, -86, 0, -106, 5, METAL);
             circle(0, -110, 8, m == M_LOW ? (sin(_t * 6) > 0 ? 0xFF4040 : 0x5A1C1C) : 0x4FE0B0);
         }
-        box(-72, -56, 144, 22, 9, METAL);
-        box(-62, -88, 124, 86, 28, _shade);
-        box(-62, -88, 112, 86, 28, _color);
-        box(-49, -74, 98, 56, 20, DARK);
+        stamp(headPic(hat), -84, -126);
         for (var i = -1; i <= 1; i += 2) {
             var x = i * 22 + look;
             if (eye == 1) { line(x - 10, -48, x, -44, 4, _sEye); line(x, -44, x + 10, -48, 4, _sEye); }
@@ -661,6 +798,8 @@ class RobotView extends WatchUi.WatchFace {
             line(look - 8, -29 - e / 2, look, -29 + e / 2, 4, _sEye);
             line(look, -29 + e / 2, look + 8, -29 - e / 2, 4, _sEye);
         }
+    }
+    private function drawHat(hat) {
         if (hat == 2) {
             poly([[-54, -76], [-46, -98], [-26, -112], [0, -117], [26, -112], [46, -98], [54, -76]], 0xFFD23A);
             box(-68, -84, 136, 12, 6, 0xE0A800);
