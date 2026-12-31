@@ -17,8 +17,8 @@ jobs:
           GARMIN_KEY: ${{ secrets.GARMIN_KEY }}
         run: |
           mkdir out
-          if [ -n "$GARMIN_KEY" ]; then echo "$GARMIN_KEY" | tr -d ' \r\n' | base64 -d > garmin-robot/k.der; fi
-          docker run --rm -v "$PWD:/w" -w /w/garmin-robot --entrypoint bash ghcr.io/matco/connectiq-tester:latest /w/garmin-robot/ci.sh > out/log.txt 2>&1 || true
+          if [ -n "$GARMIN_KEY" ]; then echo "$GARMIN_KEY" | tr -d ' \r\n' | base64 -d > garmin-robot3d/k.der; fi
+          docker run --rm -v "$PWD:/w" -w /w/garmin-robot3d --entrypoint bash ghcr.io/matco/connectiq-tester:latest /w/garmin-robot3d/ci.sh > out/log.txt 2>&1 || true
           cat out/log.txt
       - name: Publish the result
         env:
