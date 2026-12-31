@@ -19,7 +19,7 @@ ls -l resources/mm; cat resources/mm/*.mmm | head -20
 openssl genrsa -out /tmp/k.pem 4096 2>/dev/null; openssl pkcs8 -topk8 -inform PEM -outform DER -in /tmp/k.pem -out /tmp/k.der -nocrypt
 K=/tmp/k.der; [ -s k.der ] && K=$PWD/k.der && echo 'signed with the permanent key'
 monkeyc -e -r -f monkey.jungle -o $O/robot.iq -y $K 2>&1 | grep -v "Cannot determine"; ls -l $O/robot.iq
-cp -r . /tmp/demo; rm -f /tmp/demo/k.der; sed -i 's/DEMO = false/DEMO = true/' /tmp/demo/source/Face.mc
+cp -r . /tmp/demo; rm -f /tmp/demo/k.der; sed -i 's/DEMO = false/DEMO = true/; s/_demo = 0/_demo = 4/' /tmp/demo/source/Face.mc
 monkeyc -f /tmp/demo/monkey.jungle -d venu445mm -o /tmp/demo.prg -y /tmp/k.der | grep -v "Cannot determine"; ls -l /tmp/demo.prg
 simulator > /tmp/sim.txt 2>&1 & sleep 8
 timeout 90 monkeydo /tmp/demo.prg venu445mm > $O/run.txt 2>&1 &
