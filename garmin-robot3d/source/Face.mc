@@ -160,14 +160,14 @@ class FaceView extends WatchUi.WatchFace {
         icon(g, x, y - 8, w != null ? w.condition : null);
         text(g, x + 3, y + 42, _mid, t != null ? t.format("%d") + "°" : "--", 0xFFFFFF);
     }
-    private function has(list, c) { return list.indexOf(c) >= 0; }
+    private function isIn(list, c) { return list.indexOf(c) >= 0; }
     private function icon(g, x, y, c) {
-        var rain = has([Weather.CONDITION_RAIN, Weather.CONDITION_LIGHT_RAIN, Weather.CONDITION_HEAVY_RAIN, Weather.CONDITION_SHOWERS,
+        var rain = isIn([Weather.CONDITION_RAIN, Weather.CONDITION_LIGHT_RAIN, Weather.CONDITION_HEAVY_RAIN, Weather.CONDITION_SHOWERS,
             Weather.CONDITION_LIGHT_SHOWERS, Weather.CONDITION_HEAVY_SHOWERS, Weather.CONDITION_SCATTERED_SHOWERS, Weather.CONDITION_DRIZZLE, Weather.CONDITION_CHANCE_OF_SHOWERS], c);
-        var storm = has([Weather.CONDITION_THUNDERSTORMS, Weather.CONDITION_SCATTERED_THUNDERSTORMS, Weather.CONDITION_CHANCE_OF_THUNDERSTORMS], c);
-        var snow = has([Weather.CONDITION_SNOW, Weather.CONDITION_LIGHT_SNOW, Weather.CONDITION_HEAVY_SNOW], c);
-        var full = has([Weather.CONDITION_CLOUDY, Weather.CONDITION_FOG, Weather.CONDITION_HAZE, Weather.CONDITION_MIST], c);
-        var part = has([Weather.CONDITION_PARTLY_CLOUDY, Weather.CONDITION_MOSTLY_CLOUDY, Weather.CONDITION_PARTLY_CLEAR, Weather.CONDITION_THIN_CLOUDS], c);
+        var storm = isIn([Weather.CONDITION_THUNDERSTORMS, Weather.CONDITION_SCATTERED_THUNDERSTORMS, Weather.CONDITION_CHANCE_OF_THUNDERSTORMS], c);
+        var snow = isIn([Weather.CONDITION_SNOW, Weather.CONDITION_LIGHT_SNOW, Weather.CONDITION_HEAVY_SNOW], c);
+        var full = isIn([Weather.CONDITION_CLOUDY, Weather.CONDITION_FOG, Weather.CONDITION_HAZE, Weather.CONDITION_MIST], c);
+        var part = isIn([Weather.CONDITION_PARTLY_CLOUDY, Weather.CONDITION_MOSTLY_CLOUDY, Weather.CONDITION_PARTLY_CLEAR, Weather.CONDITION_THIN_CLOUDS], c);
         var h = System.getClockTime().hour;
         var night = h < 6 || h >= 18;
         if (!(rain || storm || snow || full)) {
