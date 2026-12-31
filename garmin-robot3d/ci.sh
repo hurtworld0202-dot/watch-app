@@ -11,7 +11,7 @@ for f in clips/*.mp4; do
   n=$(basename $f .mp4); ffmpeg -v error -y -i $f -pix_fmt yuv420p /tmp/$n.y4m
   timeout 170 monkeymotion >/dev/null 2>&1 & sleep 4
   put 360 80 /tmp/$n.y4m; put 360 119 $PWD/resources/mm; put 400 158 $n
-  at 141 269; import -window root $O/g_$n.png; at 642 673
+  at 400 197; sleep .5; xdotool key Down Return; sleep .4; at 141 269; import -window root $O/g_$n.png; at 642 673
   for i in $(seq 1 70); do sleep 2; [ -s resources/mm/$n.mmm ] && break; done
   sleep 2; import -window root $O/h_$n.png; pkill monkeymotion; sleep 1
 done
@@ -24,5 +24,5 @@ monkeyc -f /tmp/demo/monkey.jungle -d venu445mm -o /tmp/demo.prg -y /tmp/k.der |
 simulator > /tmp/sim.txt 2>&1 & sleep 8
 timeout 90 monkeydo /tmp/demo.prg venu445mm > $O/run.txt 2>&1 &
 sleep 5
-for i in $(seq 1 40); do import -window root $O/s$(printf %02d $i).png; sleep .5; done
+for i in $(seq 1 56); do import -window root $O/s$(printf %02d $i).png; sleep .5; done
 cat $O/run.txt
